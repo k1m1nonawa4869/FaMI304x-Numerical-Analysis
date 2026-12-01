@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Iterable
 
 import nbformat as nbf
@@ -64,9 +65,26 @@ def _check_no_control_escapes(text: str, kind: str) -> str:
     return text
 
 
+def _check_no_table_math_pipes(text: str) -> None:
+    for line_no, ln in enumerate(text.splitlines(), start=1):
+        if ln.lstrip().startswith("|"):
+            for m in re.finditer(r"\$[^$]+\$|`[^`]+`", ln):
+                if "|" in m.group(0):
+                    raise ValueError(
+                        f"Literal '|' inside table inline span on line {line_no} ({m.group(0)!r}); "
+                        "use \\lvert /\\rvert or \\lVert /\\rVert (with space before letters) or abs()."
+                    )
+            if re.search(r"\\l(?:vert|Vert)[a-zA-Z]", ln):
+                raise ValueError(
+                    f"Missing space after \\lvert/\\lVert before identifier on line {line_no}."
+                )
+
+
 def md_cell(text: str) -> nbf.NotebookNode:
     """Create a markdown cell with stripped outer blank lines."""
-    return nbf.v4.new_markdown_cell(_check_no_control_escapes(text.strip(), "markdown") + "\n")
+    clean = _check_no_control_escapes(text.strip(), "markdown")
+    _check_no_table_math_pipes(clean)
+    return nbf.v4.new_markdown_cell(clean + "\n")
 
 
 def code_cell(code: str) -> nbf.NotebookNode:

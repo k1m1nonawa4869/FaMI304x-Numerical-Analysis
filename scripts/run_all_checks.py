@@ -165,9 +165,59 @@ def execute_notebooks(nb_filter: str | None = None) -> int:
     return 0
 
 
+def lint_notebooks() -> int:
+    """Verify every notebook markdown table parses cleanly as HTML <table> and no cell has errors."""
+    import nbformat
+    from nbconvert.filters.markdown_mistune import markdown2html_mistune
+
+    nb_files = sorted((REPO_ROOT / "notebooks").rglob("*.ipynb"))
+    nb_files = [p for p in nb_files if ".ipynb_checkpoints" not in p.parts]
+    if not nb_files:
+        print("No notebooks found to lint.")
+        return 1
+
+    issues: list[str] = []
+    for nb_path in nb_files:
+        rel = nb_path.relative_to(REPO_ROOT)
+        nb_doc = nbformat.read(nb_path, as_version=4)
+        for c_idx, cell in enumerate(nb_doc.cells):
+            ctype = cell.get("cell_type")
+            if ctype == "markdown":
+                src = cell.get("source", "")
+                n_sep = sum(
+                    1
+                    for ln in src.splitlines()
+                    if ln.lstrip().startswith("|") and "---" in ln
+                )
+                if n_sep > 0:
+                    html = markdown2html_mistune(src)
+                    n_tbl = html.count("<table")
+                    if n_tbl < n_sep:
+                        issues.append(
+                            f"{rel} cell[{c_idx}]: expected {n_sep} HTML <table>, got {n_tbl} "
+                            "(check for literal '|' inside table math or missing blank line)"
+                        )
+            elif ctype == "code":
+                for out in cell.get("outputs", []):
+                    if out.get("output_type") == "error":
+                        issues.append(
+                            f"{rel} cell[{c_idx}]: cell error {out.get('ename')}: {out.get('evalue')}"
+                        )
+
+    if issues:
+        print("Notebook lint FAILED:")
+        for msg in issues:
+            print(" ", msg)
+        return 1
+
+    print(f"[OK] Notebook table & output lint passed across {len(nb_files)} notebook(s).")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run FaMI304x v2 verification checks.")
     parser.add_argument("--lint-matlab", action="store_true")
+    parser.add_argument("--lint-notebooks", action="store_true")
     parser.add_argument("--pytest", action="store_true")
     parser.add_argument("--octave", action="store_true")
     parser.add_argument("--execute-notebooks", action="store_true")
@@ -175,13 +225,22 @@ def main() -> int:
     parser.add_argument("--all", action="store_true")
     args = parser.parse_args()
 
-    run_any = args.lint_matlab or args.pytest or args.octave or args.execute_notebooks or args.all
+    run_any = (
+        args.lint_matlab
+        or args.lint_notebooks
+        or args.pytest
+        or args.octave
+        or args.execute_notebooks
+        or args.all
+    )
     if not run_any:
         args.all = True
 
     steps: list[int] = []
     if args.lint_matlab or args.all:
         steps.append(lint_matlab_compat())
+    if args.lint_notebooks or args.all:
+        steps.append(lint_notebooks())
     if args.pytest or args.all:
         steps.append(run_pytest())
     if args.octave or args.all:

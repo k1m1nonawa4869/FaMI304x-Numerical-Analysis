@@ -27,12 +27,14 @@
 ## Included Notebooks (18 Released)
 
 ### Chapter 00 — Setup & Universal I/O (`notebooks/00_Setup_and_IO/`)
+
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
 | 1 | `00_01_Environment_Python_Octave_Bridge.ipynb` | `[Overview]` | Verifies `data-science-env` (Python 3.14), `octave-cli`, `%%octave -i/-o/--plot`, `SolverResult` ↔ `make_result.m`, and MATLAB/Octave syntax contract. |
 | 2 | `00_02_Universal_Data_IO_and_Function_Parser.ipynb` | `[Core]` | Live demos of `load_xy`, `load_matrix`, `load_linear_system`, `extract_window`, `make_func`, `make_system`, and `verify_jacobian` across real course datasets. |
 
 ### Chapter 01 — Error Analysis (`notebooks/01_Error_Analysis/` · MI3041 Ch. 1)
+
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
 | 3 | `01_00_Overview_and_Concepts.ipynb` | `[Overview]` | Error taxonomy, strict vs. wide reliable digits (*chữ số đáng tin*), truncation vs. round-off U-curve, and Chapter 01 quick reference. |
@@ -41,6 +43,7 @@
 | 6 | `01_03_Norms_and_Conditioning.ipynb` | `[Core]` | Matrix norms ($L_1, L_2, L_\infty, L_F$), condition number $\kappa(A)$, and Hilbert matrix $H_n$ residual-vs-true-error trap. |
 
 ### Chapter 02 — 1D Root-Finding (`notebooks/02_Root_Finding_1D/` · MI3041 Ch. 2)
+
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
 | 7 | `02_00_Overview_and_Benchmark.ipynb` | `[Overview]` | Master decision tree, Pillar 9 trade-off table across all 10 solvers, and head-to-head races on $e^x - \cos(2x)=0$ (`Câu 5/10`) and $\sqrt[5]{17}$ (`Câu 4/9`). |
@@ -49,7 +52,7 @@
 | 10 | `02_03_Chord_Regula_Falsi_and_Illinois.ipynb` | `[Core/Ext]` | HUST Chord (*Dây cung*) with fixed Fourier endpoint & $m_1/M_1$ bounds vs. bracketed Regula Falsi, **Illinois**, and **Ridders** curing $x^{10}-1=0$ stalling. |
 | 11 | `02_04_Secant.ipynb` | `[Core/Ext]` | True 2-moving-point Secant ($p \approx 1.618$, efficiency $I = 1.618$) with empirical order plot. |
 | 12 | `02_05_Newton_Raphson.ipynb` | `[Core]` | Fourier validator, dense-grid + Brent $m_1/M_2$ estimation, quadratic & residual bounds, Modified Newton ($m>1$), and safeguarded Newton-Bisection hybrid. |
-| 13 | `02_06_Fixed_Point_Iteration.ipynb` | `[Core]` | Banach contraction check $q = \max|\varphi'| < 1$, cobweb diagram visualizer on `Câu 13a/13d`, and diverging-rearrangement failure demo. |
+| 13 | `02_06_Fixed_Point_Iteration.ipynb` | `[Core]` | Banach contraction check $q = \max\lvert\varphi'\rvert < 1$, cobweb diagram visualizer on `Câu 13a/13d`, and diverging-rearrangement failure demo. |
 | 14 | `02_07_Aitken_and_Steffensen.ipynb` | `[Ext]` | Aitken $\Delta^2$ acceleration & Steffensen quadratic ($p=2$) derivative-free fixed-point solver. |
 | 15 | `02_08_Muller_Method.ipynb` | `[Ext]` | Complex quadratic-interpolation solver ($p \approx 1.839$) with Horner deflation + Newton polishing on `Câu 19`. |
 | 16 | `02_09_Laguerre_and_Lobachevsky.ipynb` | `[Ext]` | Cubic ($p=3$) Laguerre polynomial solver + normalized Lobachevsky / Dandelin-Graeffe root-squaring. |
