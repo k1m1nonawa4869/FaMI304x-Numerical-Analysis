@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "numlib"
+version = "2.0.0"
+description = "FaMI304x Numerical Analysis & Numerical Methods (MI3041 + MI3042) Python Library"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy", "sympy", "pandas", "matplotlib", "openpyxl"]
+
+[tool.setuptools.packages.find]
+where = ["src/python"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

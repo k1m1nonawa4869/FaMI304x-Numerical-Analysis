@@ -1,19 +1,71 @@
-# FaMI304x-Numerical-Analysis
- A place for my appromixation number method (using AI Agent of course).
+# FaMI304x — Numerical Analysis & Numerical Methods (`v2`)
 
- In collaboration with wonderful teammates of MI1-K68:
- * Doan Vinh Nhan
- * Le Quang Huy
- * Dang Thi Thuy Duong
- * Nguyen Thi Hue
+> **Clean, Dual-Language (Python + GNU Octave/MATLAB) Jupyter Notebook Suite** for **MI3041 (Giải tích số)** & **MI3042 (Phương pháp số)** — Hanoi University of Science and Technology (HUST), Faculty of Mathematics and Informatics (FAMI).
+>
+> **Latest Milestone:** See [`RELEASE_NOTES.md`](RELEASE_NOTES.md) for **`v2.0.0-alpha.1`** (Core Engine + Chapters 00–02: **18 / 90 notebooks released**).
 
- Reqiurements for using on your local machine
- * Jupyter Python
- * numpy
- * pandas
- * mathplotlib
- * sympy
+## What's New in `v2`
 
- For interactive experience
- * My Google Collab: https://colab.research.google.com/drive/1CHWoonrCRVfp68gAgrNehbeefCuciOEg?usp=sharing
- * Recently I have turned on Public Template for the project. So you can toggle GitHub Workspace to try it out.
+- **1 Chapter = 1 Folder, 1 Algorithm = 1 Unified `.ipynb` (90 notebooks)**: Every algorithm lives in its own focused notebook with top-level navigation links, rather than cramming dozens of methods into a giant file.
+- **9-Pillar Rigorous Theory + Intuition**: Every notebook follows the full **9-Pillar Framework** — Core Idea & Derivation, Formal Specification & Pseudocode, Convergence Guarantees, A Priori/A Posteriori Error Bounds, Speed & Efficiency Index, Stability & Conditioning, Complexity, Practical Warnings + Live Failure-Mode Demos, and Trade-off Selection.
+- **Unified Python (`data-science-env`) + GNU Octave (`%%octave`)**: Run both Python and MATLAB-compatible GNU Octave inside the same notebook with live cross-language parity checks (`|py - oct| < 1e-10`), backed by standalone libraries `src/python/numlib/` and `src/octave/octave_lib/*.m`.
+- **One-Line Real-Data Plug-In**: `numlib.io` and `octave_lib/io_utils/` seamlessly load European `;`/`,` CSVs (`19data.csv`), `.xlsx` files with leading hints (`data_cau11.xlsx`), multi-block Excel sheets (`data_cau23.xlsx`), fraction `.txt` matrices, and SymPy/FD function expressions.
+- **Real-World Applications**: Includes interactive **Bézier Curve Drawing Tool**, **1D & 2D Galerkin Finite Element Method (FEM)**, **SVD Image Compression / PCA / PageRank**, **Robot Arm Inverse Kinematics**, **Leontief Economy & DC Circuits**, and **Predator-Prey / Lorenz Chaos**.
+
+---
+
+## Quickstart
+
+### Prerequisites
+- **Conda environment**: `data-science-env` (`numpy`, `scipy`, `sympy`, `pandas`, `matplotlib`, `openpyxl`, `jupyterlab`, `nbconvert`, `ipywidgets`, `pytest`, `Pillow`)
+- **GNU Octave** (`octave-cli` on `PATH`, in `C:\Program Files\GNU Octave\`, or installed on Windows via MSYS2 UCRT64: `pacman -S mingw-w64-ucrt-x86_64-octave mingw-w64-ucrt-x86_64-gnuplot mingw-w64-ucrt-x86_64-fltk`)
+
+### Install & Verify
+```powershell
+conda activate data-science-env
+pip install --no-build-isolation --no-deps -e .
+python scripts/setup_check.py
+python scripts/run_all_checks.py --all
+```
+
+---
+
+## Curriculum Index (90 Notebooks Across 10 Folders · 18 Complete)
+
+| Folder | Course | Notebooks | Status |
+| :--- | :---: | :-: | :--- |
+| [`notebooks/00_Setup_and_IO/`](notebooks/00_Setup_and_IO/) | Setup | 2 | **Complete** (`v2.0.0-alpha.1`) |
+| [`notebooks/01_Error_Analysis/`](notebooks/01_Error_Analysis/) | MI3041 Ch. 1 | 4 | **Complete** (`v2.0.0-alpha.1`) |
+| [`notebooks/02_Root_Finding_1D/`](notebooks/02_Root_Finding_1D/) | MI3041 Ch. 2 | 12 | **Complete** (`v2.0.0-alpha.1`) |
+| `notebooks/03_Nonlinear_Systems/` | MI3041 Ch. 3 | 6 | Upcoming (Phase 2) |
+| `notebooks/04_Linear_Systems_and_Inversion/` | MI3041 Ch. 4 | 16 | Upcoming (Phase 2) |
+| `notebooks/05_Eigenvalues_and_SVD/` | MI3041 Ch. 5 | 8 | Upcoming (Phase 3) |
+| `notebooks/06_Interpolation_and_Splines/` | MI3042 Ch. 6 | 14 | Upcoming (Phase 4) |
+| `notebooks/07_Least_Squares/` | MI3042 Ch. 7 | 5 | Upcoming (Phase 4) |
+| `notebooks/08_Differentiation_and_Integration/` | MI3042 Ch. 8 | 10 | Upcoming (Phase 5) |
+| `notebooks/09_ODEs_BVPs_and_FEM/` | MI3042 Ch. 9 | 13 | Upcoming (Phase 6) |
+
+---
+
+## Branches
+
+- **`main`**: Active `v2` refactored codebase (Chapters 00–02 complete).
+- **`v1`**: Archived original `v1` coursework baseline.
+- **`legacy-v1-wip`**: Local pre-refactor snapshot of uncommitted `v1` edits.
+
+---
+
+## Credits & References
+
+- **Original K68 MI Teammates (v1)**: Doan Vinh Nhan, Le Quang Huy, Dang Thi Thuy Duong, Nguyen Thi Hue, Bui Tran Ha Binh, Nguyen Dang Duc, Ta Quang Anh, and contributors.
+- **Course Materials & Textbooks**:
+  - **Hà Thị Ngọc Yến.** *Slide Giải tích số & Phương pháp số (MI3041 / MI3042).* FAMI, HUST.
+  - **Lê Trọng Vinh.** *Giáo trình Giải tích số.* NXB Khoa học và Kỹ thuật.
+  - **Lê Trọng Vinh & Trần Minh Toàn.** *Giáo trình Phương pháp tính và Matlab.* NXB Bách Khoa Hà Nội.
+  - **Burden, R. L., Faires, D. J., & Burden, A. M.** *Numerical Analysis* (10th ed.).
+  - **Kiusalaas, J.** *Numerical Methods in Engineering with MATLAB®* (2nd ed.).
+  - **Gautschi, W.** *Numerical Analysis* (2nd ed.).
+  - **Bradie, B.** *A Friendly Introduction to Numerical Analysis.*
+  - **Dechaumphai, P., & Wansophark, N.** *Numerical Methods in Science and Engineering.*
+  - **Atkinson, K., Han, W., & Stewart, D.** *Numerical Solution of Ordinary Differential Equations.*
+  - **Bathe, K. J.** *Finite Element Procedures.*

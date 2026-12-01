@@ -1,0 +1,1154 @@
+"""Chapter 02 — 1D Nonlinear Equations, Root Isolation, and Polynomial Solvers."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Callable, Sequence
+
+import numpy as np
+import pandas as pd
+
+from .core import SolverResult, estimate_extrema_1d, relative_error
+
+
+def _clean_poly_coeffs(coeffs: Sequence[float | complex]) -> np.ndarray:
+    """Validate and trim leading zeros from descending-power polynomial coefficients."""
+    raw = np.asarray(coeffs)
+    is_cplx = bool(np.iscomplexobj(raw) and np.any(np.abs(raw.imag) > 1e-15))
+    arr = np.asarray(raw.real if (np.iscomplexobj(raw) and not is_cplx) else raw, dtype=complex if is_cplx else float).ravel()
+    nz = np.flatnonzero(np.abs(arr) > 0.0)
+    if nz.size == 0:
+        raise ValueError("Polynomial coefficients cannot be all zero.")
+    arr = arr[nz[0] :]
+    if arr.size < 2:
+        raise ValueError("Polynomial must have degree >= 1.")
+    return arr
+
+
+def _step_err(x_new: float, x_old: float, tol_type: str) -> float:
+    if tol_type == "rel":
+        err, _ = relative_error(x_new, x_old)
+        return float(err)
+    return abs(float(x_new) - float(x_old))
+
+
+def _fd_deriv(f: Callable[[Any], Any], x: float, h: float = 1e-6) -> float:
+    return float((f(x + h) - f(x - h)) / (2.0 * h))
+
+
+def _estimate_convexity_sign(f: Callable[[Any], Any], a: float, b: float) -> float:
+    mid = 0.5 * (a + b)
+    h = max((b - a) * 1e-3, 1e-6)
+    return float(f(mid + h) - 2.0 * f(mid) + f(mid - h)) / (h * h)
+
+
+def horner_eval(
+    coeffs: Sequence[float | complex],
+    x: float | complex,
+) -> tuple[float | complex, float | complex, np.ndarray]:
+    """Evaluate P(x), P'(x), and deflated quotient Q(z) where P(z) = (z - x)Q(z) + P(x)."""
+    c = _clean_poly_coeffs(coeffs)
+    n = c.size - 1
+    use_cplx = np.iscomplexobj(c) or isinstance(x, (complex, np.complexfloating))
+    dtype = complex if use_cplx else float
+    q = np.empty(n, dtype=dtype)
+    val: Any = dtype(c[0])
+    dval: Any = dtype(0.0)
+    q[0] = val
+    for i in range(1, n + 1):
+        dval = dval * x + val
+        val = val * x + dtype(c[i])
+        if i < n:
+            q[i] = val
+    return (complex(val), complex(dval), q) if use_cplx else (float(val), float(dval), q)
+
+
+def _cauchy_pos_upper(c: np.ndarray) -> float:
+    c = np.asarray(c, dtype=float)
+    if c[0] < 0.0:
+        c = -c
+    neg_idx = np.flatnonzero(c[1:] < 0.0) + 1
+    if neg_idx.size == 0:
+        return 0.0
+    k = int(neg_idx[0])
+    b_max = float(np.max(np.abs(c[neg_idx])))
+    return 1.0 + (b_max / float(c[0])) ** (1.0 / k)
+
+
+def cauchy_root_bounds(coeffs: Sequence[float]) -> dict[str, float]:
+    """Compute Cauchy complex annulus and real positive/negative root bounds (Slide 02)."""
+    c = np.asarray(_clean_poly_coeffs(coeffs), dtype=float)
+    n = c.size - 1
+    a0 = abs(float(c[0]))
+    an = abs(float(c[-1]))
+    max_tail = float(np.max(np.abs(c[1:])))
+    max_head = float(np.max(np.abs(c[:-1])))
+    r_max = 1.0 + max_tail / a0
+    r_min = an / (an + max_head) if an > 0.0 else 0.0
+
+    pos_upper = _cauchy_pos_upper(c)
+    if an > 0.0:
+        rev_upper = _cauchy_pos_upper(c[::-1])
+        pos_lower = (1.0 / rev_upper) if rev_upper > 0.0 else 0.0
+    else:
+        pos_lower = 0.0
+
+    signs = np.array([(-1.0) ** (n - i) for i in range(n + 1)], dtype=float)
+    c_neg = c * signs
+    neg_abs_upper = _cauchy_pos_upper(c_neg)
+    neg_lower = -neg_abs_upper
+    if abs(c_neg[-1]) > 0.0:
+        rev_neg_upper = _cauchy_pos_upper(c_neg[::-1])
+        neg_upper = -(1.0 / rev_neg_upper) if rev_neg_upper > 0.0 else 0.0
+    else:
+        neg_upper = 0.0
+
+    return {
+        "R_min": float(r_min),
+        "R_max": float(r_max),
+        "pos_lower": float(pos_lower),
+        "pos_upper": float(pos_upper),
+        "neg_lower": float(neg_lower),
+        "neg_upper": float(neg_upper),
+    }
+
+
+def scan_brackets(
+    f: Callable[[Any], Any],
+    a: float,
+    b: float,
+    n_steps: int = 200,
+) -> list[tuple[float, float]]:
+    """Scan [a, b] uniformly and return all sign-change subintervals [x_i, x_{i+1}]."""
+    if a > b:
+        a, b = b, a
+    xs = np.linspace(float(a), float(b), max(int(n_steps), 2) + 1)
+    try:
+        ys = np.asarray(f(xs), dtype=float)
+        if ys.shape != xs.shape:
+            raise ValueError
+    except Exception:
+        ys = np.array([float(f(float(xi))) for xi in xs], dtype=float)
+
+    brackets: list[tuple[float, float]] = []
+    eps = 1e-15
+    for i in range(xs.size - 1):
+        y0, y1 = float(ys[i]), float(ys[i + 1])
+        if not (math.isfinite(y0) and math.isfinite(y1)):
+            continue
+        if y0 == 0.0:
+            delta = (xs[1] - xs[0]) * 0.25
+            brackets.append((max(float(a), float(xs[i]) - delta), min(float(b), float(xs[i]) + delta)))
+        elif y1 == 0.0 and i == xs.size - 2:
+            delta = (xs[1] - xs[0]) * 0.25
+            brackets.append((max(float(a), float(xs[i + 1]) - delta), min(float(b), float(xs[i + 1]) + delta)))
+        elif y0 * y1 < 0.0 and abs(y0) > eps and abs(y1) > eps:
+            brackets.append((float(xs[i]), float(xs[i + 1])))
+    return brackets
+
+
+def isolate_polynomial_roots(
+    coeffs: Sequence[float],
+    tol: float = 1e-12,
+) -> dict[str, Any]:
+    """Isolate all real roots of polynomial P(x) recursively via critical points of P'(x)."""
+    c = np.asarray(_clean_poly_coeffs(coeffs), dtype=float)
+    n = c.size - 1
+    bounds = cauchy_root_bounds(c)
+    lo = min(bounds["neg_lower"], -0.5) - 0.25
+    hi = max(bounds["pos_upper"], 0.5) + 0.25
+
+    def _p(z: float) -> float:
+        return float(horner_eval(c, float(z))[0])
+
+    if n == 1:
+        root = float(-c[1] / c[0])
+        return {
+            "bounds": bounds,
+            "critical_points": [],
+            "even_roots": [],
+            "brackets": [(root - 0.25, root + 0.25)],
+            "exact_roots": [root],
+        }
+
+    if n == 2:
+        aa, bb, cc = float(c[0]), float(c[1]), float(c[2])
+        disc = bb * bb - 4.0 * aa * cc
+        crit = [-bb / (2.0 * aa)]
+        brackets: list[tuple[float, float]] = []
+        even_roots: list[float] = []
+        if abs(disc) <= tol * max(1.0, bb * bb):
+            even_roots.append(-bb / (2.0 * aa))
+        elif disc > 0.0:
+            sdisc = math.sqrt(disc)
+            r1 = (-bb - sdisc) / (2.0 * aa)
+            r2 = (-bb + sdisc) / (2.0 * aa)
+            if r1 > r2:
+                r1, r2 = r2, r1
+            mid = 0.5 * (r1 + r2)
+            brackets = [(r1 - 0.25, mid), (mid, r2 + 0.25)]
+        return {
+            "bounds": bounds,
+            "critical_points": crit,
+            "even_roots": even_roots,
+            "brackets": brackets,
+            "exact_roots": [],
+        }
+
+    dcoeffs = np.array([c[i] * (n - i) for i in range(n)], dtype=float)
+    deriv_res = isolate_polynomial_roots(dcoeffs, tol=tol)
+    crit_points: list[float] = list(deriv_res["even_roots"]) + list(deriv_res["exact_roots"])
+
+    def _dp(z: float) -> float:
+        return float(horner_eval(dcoeffs, float(z))[0])
+
+    for ba, bb in deriv_res["brackets"]:
+        r_res = bisection(_dp, ba, bb, tol=1e-13, max_iter=150, trace=False)
+        crit_points.append(float(r_res.solution))
+
+    crit_points = sorted([cp for cp in crit_points if lo < cp < hi])
+    dedup_crit: list[float] = []
+    for cp in crit_points:
+        if not dedup_crit or abs(cp - dedup_crit[-1]) > 1e-10:
+            dedup_crit.append(cp)
+
+    grid = [lo] + dedup_crit + [hi]
+    even_roots = []
+    root_tol = max(tol, 1e-10)
+    is_root_cp = set()
+    for idx, pt in enumerate(dedup_crit, start=1):
+        if abs(_p(pt)) <= root_tol:
+            even_roots.append(pt)
+            is_root_cp.add(idx)
+
+    brackets = []
+    for idx in range(len(grid) - 1):
+        if idx in is_root_cp or (idx + 1) in is_root_cp:
+            continue
+        va, vb = _p(grid[idx]), _p(grid[idx + 1])
+        if va * vb < 0.0:
+            brackets.append((float(grid[idx]), float(grid[idx + 1])))
+
+    return {
+        "bounds": bounds,
+        "critical_points": dedup_crit,
+        "even_roots": even_roots,
+        "brackets": brackets,
+        "exact_roots": [],
+    }
+
+
+def bisection(
+    f: Callable[[Any], Any],
+    a: float,
+    b: float,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 200,
+    stop_mode: str = "posterior",
+    trace: bool = True,
+) -> SolverResult:
+    """Bisection method (Chia doi) with a priori and a posteriori stopping criteria."""
+    a, b = float(a), float(b)
+    if a > b:
+        a, b = b, a
+    fa, fb = float(f(a)), float(f(b))
+    warnings: list[str] = []
+    rows: list[dict[str, Any]] = []
+
+    if fa == 0.0:
+        return SolverResult(a, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {"stop_mode": stop_mode}, "Bisection")
+    if fb == 0.0:
+        return SolverResult(b, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {"stop_mode": stop_mode}, "Bisection")
+    if fa * fb > 0.0:
+        warnings.append("Bisection invalid: f(a) and f(b) have the same sign (no guaranteed bracket).")
+        return SolverResult(float("nan"), False, 0, float("inf"), min(abs(fa), abs(fb)), pd.DataFrame(), warnings, {}, "Bisection")
+
+    n_prior = max(1, int(math.ceil(math.log2((b - a) / tol)))) if tol > 0 else max_iter
+    target_iters = min(n_prior, max_iter) if stop_mode == "prior" and tol_type == "abs" else max_iter
+
+    c = 0.5 * (a + b)
+    fc = float(f(c))
+    converged = False
+    err_est = 0.5 * (b - a)
+
+    for k in range(1, target_iters + 1):
+        c = 0.5 * (a + b)
+        fc = float(f(c))
+        half_len = 0.5 * (b - a)
+        if tol_type == "rel":
+            err_est = half_len / abs(c) if abs(c) >= 1e-15 else half_len
+        else:
+            err_est = half_len
+
+        if trace:
+            rows.append({"iter": k, "a": a, "b": b, "x": c, "fx": fc, "error_est": err_est, "residual": abs(fc)})
+
+        if fc == 0.0:
+            err_est = 0.0
+            converged = True
+            break
+        if stop_mode == "posterior" and err_est <= tol:
+            converged = True
+            break
+        if stop_mode == "prior" and k == target_iters:
+            converged = err_est <= tol * 1.05 or n_prior <= max_iter
+            break
+
+        if fa * fc < 0.0:
+            b, fb = c, fc
+        else:
+            a, fa = c, fc
+
+    hist = pd.DataFrame(rows) if trace else None
+    meta = {"n_prior": n_prior, "stop_mode": stop_mode, "tol_type": tol_type}
+    return SolverResult(float(c), converged, len(rows) or k, float(err_est), abs(fc), hist, warnings, meta, "Bisection")
+
+
+def chord_method(
+    f: Callable[[Any], Any],
+    a: float,
+    b: float,
+    d2f: Callable[[Any], Any] | None = None,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 200,
+    error_mode: str = "step",
+    m1: float | None = None,
+    M1: float | None = None,
+    trace: bool = True,
+) -> SolverResult:
+    """HUST Chord method (Day cung) keeping the Fourier-selected endpoint d fixed."""
+    a, b = float(a), float(b)
+    if a > b:
+        a, b = b, a
+    fa, fb = float(f(a)), float(f(b))
+    warnings: list[str] = []
+
+    if fa * fb > 0.0:
+        warnings.append("Chord method invalid: f(a)*f(b) > 0.")
+        return SolverResult(float("nan"), False, 0, float("inf"), min(abs(fa), abs(fb)), pd.DataFrame(), warnings, {}, "Chord")
+    if fa == 0.0:
+        return SolverResult(a, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {}, "Chord")
+    if fb == 0.0:
+        return SolverResult(b, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {}, "Chord")
+
+    # Select fixed Fourier endpoint d where f(d) * f''(d) > 0
+    if d2f is not None:
+        d2a, d2b = float(d2f(a)), float(d2f(b))
+        if fa * d2a > 0.0:
+            d, fd, x = a, fa, b
+        elif fb * d2b > 0.0:
+            d, fd, x = b, fb, a
+        else:
+            d2m = float(d2f(0.5 * (a + b)))
+            d, fd, x = (a, fa, b) if fa * d2m > 0.0 else (b, fb, a)
+    else:
+        d2_est = _estimate_convexity_sign(f, a, b)
+        d, fd, x = (a, fa, b) if fa * d2_est > 0.0 else (b, fb, a)
+
+    if m1 is None or M1 is None:
+        m1_est, M1_est, _, _ = estimate_extrema_1d(lambda z: _fd_deriv(f, z), a, b, n_grid=1001, abs_val=True)
+        m1 = m1_est if m1 is None else float(m1)
+        M1 = M1_est if M1 is None else float(M1)
+
+    if m1 <= 1e-14:
+        warnings.append("Estimated min |f'(x)| is near zero; chord error bounds are unreliable.")
+        m1 = 1e-14
+
+    fx = float(f(x))
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = float("inf")
+
+    for k in range(1, max_iter + 1):
+        denom = fx - fd
+        if abs(denom) < 1e-15:
+            warnings.append("Near-zero chord denominator f(x_k) - f(d); stopped early.")
+            break
+        x_new = x - fx * (x - d) / denom
+        fx_new = float(f(x_new))
+        raw_step = _step_err(x_new, x, tol_type)
+
+        if error_mode == "residual":
+            err_est = abs(fx_new) / (m1 * abs(x_new) if tol_type == "rel" and abs(x_new) >= 1e-15 else m1)
+        elif error_mode == "step" and M1 > m1:
+            factor = (M1 - m1) / m1
+            err_est = factor * raw_step
+        else:
+            err_est = raw_step
+
+        if trace:
+            rows.append({"iter": k, "x": x_new, "fx": fx_new, "error_est": err_est, "residual": abs(fx_new)})
+
+        x, fx = x_new, fx_new
+        if err_est <= tol or fx == 0.0:
+            if fx == 0.0:
+                err_est = 0.0
+            converged = True
+            break
+
+    hist = pd.DataFrame(rows) if trace else None
+    meta = {"fixed_endpoint": d, "m1": float(m1), "M1": float(M1), "error_mode": error_mode}
+    return SolverResult(float(x), converged, len(rows), float(err_est), abs(fx), hist, warnings, meta, "Chord")
+
+
+def regula_falsi(
+    f: Callable[[Any], Any],
+    a: float,
+    b: float,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 200,
+    variant: str = "illinois",
+    trace: bool = True,
+) -> SolverResult:
+    """Bracketed Regula Falsi, Illinois, or Ridders solver."""
+    a, b = float(a), float(b)
+    if a > b:
+        a, b = b, a
+    fa, fb = float(f(a)), float(f(b))
+    warnings: list[str] = []
+
+    if fa * fb > 0.0:
+        warnings.append("Regula Falsi invalid: f(a)*f(b) > 0.")
+        return SolverResult(float("nan"), False, 0, float("inf"), min(abs(fa), abs(fb)), pd.DataFrame(), warnings, {}, f"RegulaFalsi({variant})")
+    if fa == 0.0:
+        return SolverResult(a, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {}, f"RegulaFalsi({variant})")
+    if fb == 0.0:
+        return SolverResult(b, True, 0, 0.0, 0.0, pd.DataFrame(), warnings, {}, f"RegulaFalsi({variant})")
+
+    fa_w, fb_w = fa, fb
+    last_kept = ""
+    c_prev = a
+    c = b
+    fc = fb
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = abs(b - a)
+
+    for k in range(1, max_iter + 1):
+        if variant == "ridders":
+            mid = 0.5 * (a + b)
+            fm = float(f(mid))
+            s = math.sqrt(max(0.0, fm * fm - fa * fb))
+            if s == 0.0:
+                c, fc = mid, fm
+                err_est = 0.0
+                if trace:
+                    rows.append({"iter": k, "a": a, "b": b, "x": c, "fx": fc, "error_est": 0.0, "residual": abs(fc)})
+                converged = True
+                break
+            sign_diff = 1.0 if fa >= fb else -1.0
+            c = mid + (mid - a) * (sign_diff * fm / s)
+            fc = float(f(c))
+            err_est = _step_err(c, c_prev, tol_type) if k > 1 else 0.5 * abs(b - a)
+            if trace:
+                rows.append({"iter": k, "a": a, "b": b, "x": c, "fx": fc, "error_est": err_est, "residual": abs(fc)})
+            if fc == 0.0 or (k > 1 and err_est <= tol):
+                if fc == 0.0:
+                    err_est = 0.0
+                converged = True
+                break
+            if fm * fc < 0.0:
+                a, fa, b, fb = mid, fm, c, fc
+            elif fa * fc < 0.0:
+                b, fb = c, fc
+            else:
+                a, fa = c, fc
+            c_prev = c
+            continue
+
+        denom = fb_w - fa_w
+        if abs(denom) < 1e-15:
+            c = 0.5 * (a + b)
+        else:
+            c = (a * fb_w - b * fa_w) / denom
+        fc = float(f(c))
+        err_est = _step_err(c, c_prev, tol_type) if k > 1 else abs(b - a)
+        if trace:
+            rows.append({"iter": k, "a": a, "b": b, "x": c, "fx": fc, "error_est": err_est, "residual": abs(fc)})
+        if fc == 0.0 or (k > 1 and err_est <= tol):
+            if fc == 0.0:
+                err_est = 0.0
+            converged = True
+            break
+
+        if fa * fc < 0.0:
+            b, fb, fb_w = c, fc, fc
+            if variant == "illinois" and last_kept == "a":
+                fa_w *= 0.5
+            last_kept = "a"
+        else:
+            a, fa, fa_w = c, fc, fc
+            if variant == "illinois" and last_kept == "b":
+                fb_w *= 0.5
+            last_kept = "b"
+        c_prev = c
+
+    hist = pd.DataFrame(rows) if trace else None
+    return SolverResult(float(c), converged, len(rows), float(err_est), abs(fc), hist, warnings, {"variant": variant}, f"RegulaFalsi({variant})")
+
+
+def secant(
+    f: Callable[[Any], Any],
+    x0: float,
+    x1: float,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 200,
+    trace: bool = True,
+) -> SolverResult:
+    """True 2-moving-point Secant method (superlinear p ~ 1.618)."""
+    x_prev, x_curr = float(x0), float(x1)
+    f_prev, f_curr = float(f(x_prev)), float(f(x_curr))
+    warnings: list[str] = []
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = abs(x_curr - x_prev)
+
+    for k in range(1, max_iter + 1):
+        denom = f_curr - f_prev
+        if abs(denom) < 1e-15:
+            warnings.append("Secant denominator f(x_k) - f(x_{k-1}) collapsed to zero.")
+            break
+        x_next = x_curr - f_curr * (x_curr - x_prev) / denom
+        f_next = float(f(x_next))
+        err_est = _step_err(x_next, x_curr, tol_type)
+
+        if trace:
+            rows.append({"iter": k, "x": x_next, "fx": f_next, "error_est": err_est, "residual": abs(f_next)})
+
+        x_prev, f_prev = x_curr, f_curr
+        x_curr, f_curr = x_next, f_next
+        if err_est <= tol or f_curr == 0.0:
+            if f_curr == 0.0:
+                err_est = 0.0
+            converged = True
+            break
+
+    hist = pd.DataFrame(rows) if trace else None
+    return SolverResult(float(x_curr), converged, len(rows), float(err_est), abs(f_curr), hist, warnings, {"tol_type": tol_type}, "Secant")
+
+
+def newton_raphson(
+    f: Callable[[Any], Any],
+    df: Callable[[Any], Any],
+    x0: float,
+    d2f: Callable[[Any], Any] | None = None,
+    a: float | None = None,
+    b: float | None = None,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 100,
+    error_mode: str = "step",
+    multiplicity: int = 1,
+    safeguard_bracket: tuple[float, float] | None = None,
+    trace: bool = True,
+) -> SolverResult:
+    """Newton-Raphson (Tiep tuyen) with Fourier check, bounds, multiplicity, and hybrid safeguard."""
+    x = float(x0)
+    warnings: list[str] = []
+    m1_val: float | None = None
+    M2_val: float | None = None
+
+    if a is not None and b is not None:
+        aa, bb = min(float(a), float(b)), max(float(a), float(b))
+        m1_val, _, _, _ = estimate_extrema_1d(df, aa, bb, n_grid=1001, abs_val=True)
+        if d2f is not None:
+            _, M2_val, _, _ = estimate_extrema_1d(d2f, aa, bb, n_grid=1001, abs_val=True)
+            if float(f(x)) * float(d2f(x)) <= 0.0:
+                warnings.append("Fourier condition f(x0)*f''(x0) > 0 is not satisfied at x0.")
+
+    lo, hi = (None, None)
+    flo, fhi = 0.0, 0.0
+    if safeguard_bracket is not None:
+        lo, hi = min(float(safeguard_bracket[0]), float(safeguard_bracket[1])), max(float(safeguard_bracket[0]), float(safeguard_bracket[1]))
+        flo, fhi = float(f(lo)), float(f(hi))
+        if flo * fhi > 0.0:
+            warnings.append("Safeguard bracket has same sign; falling back to unsafeguarded Newton.")
+            lo = hi = None
+
+    fx = float(f(x))
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = float("inf")
+
+    for k in range(1, max_iter + 1):
+        dfx = float(df(x))
+        took_bisect = False
+        if abs(dfx) < 1e-15:
+            if lo is not None and hi is not None:
+                x_new = 0.5 * (lo + hi)
+                took_bisect = True
+            else:
+                warnings.append("Zero derivative f'(x_k) ~ 0 encountered.")
+                break
+        else:
+            x_new = x - float(multiplicity) * fx / dfx
+
+        if lo is not None and hi is not None and (x_new <= lo or x_new >= hi or took_bisect):
+            x_new = 0.5 * (lo + hi)
+
+        fx_new = float(f(x_new))
+        raw_step = _step_err(x_new, x, tol_type)
+
+        if error_mode == "residual" and m1_val is not None and m1_val > 1e-14:
+            err_est = abs(fx_new) / (m1_val * abs(x_new) if tol_type == "rel" and abs(x_new) >= 1e-15 else m1_val)
+        elif error_mode == "quadratic" and m1_val is not None and M2_val is not None and m1_val > 1e-14:
+            err_est = (M2_val / (2.0 * m1_val)) * (abs(x_new - x) ** 2)
+            if tol_type == "rel" and abs(x_new) >= 1e-15:
+                err_est /= abs(x_new)
+        else:
+            err_est = raw_step
+
+        if lo is not None and hi is not None:
+            if flo * fx_new < 0.0:
+                hi, fhi = x_new, fx_new
+            elif fhi * fx_new < 0.0:
+                lo, flo = x_new, fx_new
+
+        if trace:
+            rows.append({"iter": k, "x": x_new, "fx": fx_new, "dfx": dfx, "error_est": err_est, "residual": abs(fx_new)})
+
+        x, fx = x_new, fx_new
+        if err_est <= tol or fx == 0.0:
+            if fx == 0.0:
+                err_est = 0.0
+            converged = True
+            break
+
+    hist = pd.DataFrame(rows) if trace else None
+    meta = {"m1": m1_val, "M2": M2_val, "multiplicity": multiplicity, "error_mode": error_mode}
+    return SolverResult(float(x), converged, len(rows), float(err_est), abs(fx), hist, warnings, meta, "NewtonRaphson")
+
+
+def fixed_point(
+    phi: Callable[[Any], Any],
+    x0: float,
+    dphi: Callable[[Any], Any] | None = None,
+    a: float | None = None,
+    b: float | None = None,
+    tol: float = 1e-8,
+    tol_type: str = "abs",
+    max_iter: int = 200,
+    stop_mode: str = "posterior",
+    trace: bool = True,
+) -> SolverResult:
+    """Fixed-point iteration x_{k+1} = phi(x_k) (Lap don) with contraction tracking."""
+    x = float(x0)
+    warnings: list[str] = []
+    q: float | None = None
+
+    if dphi is not None and a is not None and b is not None:
+        _, q_max, _, _ = estimate_extrema_1d(dphi, float(a), float(b), n_grid=1001, abs_val=True)
+        q = float(q_max)
+        if q >= 1.0:
+            warnings.append(f"Contraction violated: max |phi'(x)| = {q:.4f} >= 1; iteration may diverge.")
+
+    target_iters = max_iter
+    n_prior: int | None = None
+    if stop_mode == "prior" and q is not None and 0.0 < q < 1.0 and tol_type == "abs":
+        first_step = abs(float(phi(x)) - x)
+        if first_step > 0.0 and first_step > tol * (1.0 - q):
+            n_prior = max(1, int(math.ceil(math.log((tol * (1.0 - q)) / first_step) / math.log(q))))
+            target_iters = min(n_prior, max_iter)
+        else:
+            n_prior = 1
+            target_iters = 1
+
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = float("inf")
+    factor = (q / (1.0 - q)) if (q is not None and 0.0 < q < 1.0) else 1.0
+
+    for k in range(1, target_iters + 1):
+        try:
+            x_new = float(phi(x))
+        except (OverflowError, ValueError) as exc:
+            warnings.append(f"Iteration overflow/domain error: {exc}")
+            break
+        if not math.isfinite(x_new) or abs(x_new) > 1e100:
+            warnings.append("Fixed-point iterate diverged beyond 1e100.")
+            break
+
+        raw_step = _step_err(x_new, x, tol_type)
+        err_est = factor * raw_step
+        res = abs(x_new - float(phi(x_new))) if abs(x_new) < 1e50 else float("inf")
+
+        if trace:
+            rows.append({"iter": k, "x": x_new, "phi_x": x_new, "error_est": err_est, "residual": abs(x_new - x)})
+
+        x = x_new
+        if stop_mode == "posterior" and err_est <= tol:
+            converged = True
+            break
+        if stop_mode == "prior" and k == target_iters:
+            converged = True
+            break
+
+    hist = pd.DataFrame(rows) if trace else None
+    final_res = float(rows[-1]["residual"]) if rows else float("inf")
+    return SolverResult(float(x), converged, len(rows), float(err_est), final_res, hist, warnings, {"q": q, "n_prior": n_prior}, "FixedPoint")
+
+
+def aitken_delta2(seq: Sequence[float]) -> np.ndarray:
+    """Apply Aitken's Delta^2 acceleration to a numeric sequence x_0, x_1, ..."""
+    x = np.asarray(seq, dtype=float).ravel()
+    if x.size < 3:
+        return np.array([], dtype=float)
+    out = []
+    for n in range(x.size - 2):
+        dx = x[n + 1] - x[n]
+        d2x = x[n + 2] - 2.0 * x[n + 1] + x[n]
+        if abs(d2x) < 1e-15:
+            out.append(float(x[n + 2]))
+        else:
+            out.append(float(x[n] - (dx * dx) / d2x))
+    return np.asarray(out, dtype=float)
+
+
+def steffensen(
+    phi: Callable[[Any], Any],
+    x0: float,
+    tol: float = 1e-10,
+    tol_type: str = "abs",
+    max_iter: int = 100,
+    trace: bool = True,
+) -> SolverResult:
+    """Steffensen's quadratically convergent derivative-free fixed-point accelerator."""
+    x = float(x0)
+    warnings: list[str] = []
+    rows: list[dict[str, Any]] = []
+    converged = False
+    err_est = float("inf")
+    res = abs(float(phi(x)) - x)
+
+    for k in range(1, max_iter + 1):
+        y1 = float(phi(x))
+        y2 = float(phi(y1))
+        denom = y2 - 2.0 * y1 + x
+        if abs(denom) < 1e-15:
+            x_new = y2
+            warnings.append("Aitken denominator near zero; took raw fixed-point iterate.")
+        else:
+            x_new = x - ((y1 - x) ** 2) / denom
+
+        if not math.isfinite(x_new) or abs(x_new) > 1e100:
+            warnings.append("Steffensen iterate diverged.")
+            break
+
+        err_est = _step_err(x_new, x, tol_type)
+        res = abs(float(phi(x_new)) - x_new)
+        if trace:
+            rows.append({"iter": k, "x": x_new, "p1": y1, "p2": y2, "error_est": err_est, "residual": res})
+
+        x = x_new
+        if err_est <= tol or res == 0.0:
+            converged = True
+            break
+
+    hist = pd.DataFrame(rows) if trace else None
+    return SolverResult(float(x), converged, len(rows), float(err_est), float(res), hist, warnings, {"tol_type": tol_type}, "Steffensen")
+
+
+def muller(
+    f: Callable[[Any], Any],
+    x0: float | complex,
+    x1: float | complex,
+    x2: float | complex,
+    tol: float = 1e-10,
+    max_iter: int = 100,
+    trace: bool = True,
+) -> SolverResult:
+    """Muller's quadratic-interpolation method supporting both real and complex roots."""
+    p0, p1, p2 = complex(x0), complex(x1), complex(x2)
+    f0, f1, f2 = complex(f(p0)), complex(f(p1)), complex(f(p2))
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    converged = False
+    err_est = float("inf")
+
+    for k in range(1, max_iter + 1):
+        h1 = p1 - p0
+        h2 = p2 - p1
+        if abs(h1) < 1e-15 or abs(h2) < 1e-15 or abs(h1 + h2) < 1e-15:
+            warnings.append("Muller points became nearly collinear/coincident.")
+            break
+        d1 = (f1 - f0) / h1
+        d2 = (f2 - f1) / h2
+        a = (d2 - d1) / (h2 + h1)
+        b = a * h2 + d2
+        c = f2
+        disc = np.sqrt(b * b - 4.0 * a * c)
+        den_plus = b + disc
+        den_minus = b - disc
+        denom = den_plus if abs(den_plus) >= abs(den_minus) else den_minus
+        if abs(denom) < 1e-15:
+            warnings.append("Muller denominator collapsed to zero.")
+            break
+        dx = -2.0 * c / denom
+        p_new = p2 + dx
+        f_new = complex(f(p_new))
+        err_est = abs(dx)
+
+        if trace:
+            rows.append({"iter": k, "x": p_new, "fx": f_new, "error_est": err_est, "residual": abs(f_new)})
+
+        p0, p1, p2 = p1, p2, p_new
+        f0, f1, f2 = f1, f2, f_new
+        if err_est <= tol or abs(f_new) <= tol * 1e-2:
+            converged = True
+            break
+
+    sol: Any = float(p2.real) if abs(p2.imag) < 1e-12 else p2
+    hist = pd.DataFrame(rows) if trace else None
+    return SolverResult(sol, converged, len(rows), float(err_est), float(abs(f2)), hist, warnings, {}, "Muller")
+
+
+def _polish_root_newton(coeffs: np.ndarray, z: complex, tol: float = 1e-13, max_iter: int = 30) -> complex:
+    zc = complex(z)
+    for _ in range(max_iter):
+        val, dval, _ = horner_eval(coeffs, zc)
+        if abs(val) < 1e-14:
+            break
+        if abs(dval) < 1e-15:
+            break
+        step = val / dval
+        zc -= step
+        if abs(step) <= tol:
+            break
+    return complex(float(zc.real), 0.0) if abs(zc.imag) < 1e-11 else zc
+
+
+def muller_polynomial_all_roots(
+    coeffs: Sequence[float | complex],
+    tol: float = 1e-10,
+    max_iter: int = 120,
+) -> SolverResult:
+    """Find all polynomial roots via Muller + Horner deflation + Newton polishing."""
+    orig = _clean_poly_coeffs(coeffs)
+    cur = orig.copy()
+    roots: list[complex] = []
+    total_iters = 0
+    warnings: list[str] = []
+
+    while cur.size - 1 > 2:
+        p = cur.copy()
+        res = muller(lambda z, pp=p: horner_eval(pp, z)[0], -0.8, 0.0, 0.9, tol=tol, max_iter=max_iter, trace=False)
+        if not res.converged:
+            res = muller(lambda z, pp=p: horner_eval(pp, z)[0], -0.3 + 0.4j, 0.1 + 0.1j, 0.7 - 0.3j, tol=tol, max_iter=max_iter, trace=False)
+        total_iters += res.iterations
+        r = _polish_root_newton(orig, complex(res.solution))
+        roots.append(r)
+        _, _, cur = horner_eval(cur, r)
+        if not res.converged:
+            warnings.append(f"Muller stage did not fully converge before deflation at degree {p.size - 1}.")
+
+    if cur.size - 1 == 2:
+        aa, bb, cc = complex(cur[0]), complex(cur[1]), complex(cur[2])
+        disc = np.sqrt(bb * bb - 4.0 * aa * cc)
+        roots.append(_polish_root_newton(orig, (-bb + disc) / (2.0 * aa)))
+        roots.append(_polish_root_newton(orig, (-bb - disc) / (2.0 * aa)))
+    elif cur.size - 1 == 1:
+        roots.append(_polish_root_newton(orig, -complex(cur[1]) / complex(cur[0])))
+
+    roots.sort(key=lambda z: (round(z.real, 8), round(z.imag, 8)))
+    max_res = max(abs(horner_eval(orig, r)[0]) for r in roots)
+    return SolverResult(np.asarray(roots, dtype=complex), True, total_iters, float(max_res), float(max_res), None, warnings, {"degree": orig.size - 1}, "MullerAllRoots")
+
+
+def laguerre(
+    coeffs: Sequence[float | complex],
+    x0: float | complex = 0.0 + 0j,
+    tol: float = 1e-12,
+    max_iter: int = 100,
+    trace: bool = True,
+) -> SolverResult:
+    """Laguerre's cubically convergent polynomial root finder."""
+    c = _clean_poly_coeffs(coeffs)
+    n = c.size - 1
+    z = complex(x0)
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    converged = False
+    err_est = float("inf")
+    val = complex(horner_eval(c, z)[0])
+
+    for k in range(1, max_iter + 1):
+        val, dval, q = horner_eval(c, z)
+        if abs(val) < tol * 1e-2:
+            err_est = 0.0
+            if trace:
+                rows.append({"iter": k, "x": z, "fx": val, "error_est": 0.0, "residual": abs(val)})
+            converged = True
+            break
+        _, ddval_half, _ = horner_eval(q, z) if q.size >= 2 else (0.0, 0.0, np.array([]))
+        d2val = 2.0 * ddval_half
+        G = dval / val
+        H = G * G - d2val / val
+        rad = np.sqrt(max(0, n - 1) * (n * H - G * G))
+        den1 = G + rad
+        den2 = G - rad
+        denom = den1 if abs(den1) >= abs(den2) else den2
+        if abs(denom) < 1e-15:
+            dz = complex(0.37, 0.53)
+            warnings.append("Zero Laguerre denominator; applied perturbation.")
+        else:
+            dz = n / denom
+        z_new = z - dz
+        err_est = abs(dz)
+        val_new = complex(horner_eval(c, z_new)[0])
+        if trace:
+            rows.append({"iter": k, "x": z_new, "fx": val_new, "error_est": err_est, "residual": abs(val_new)})
+        z, val = z_new, val_new
+        if err_est <= tol or abs(val) <= tol * 1e-2:
+            converged = True
+            break
+
+    sol: Any = float(z.real) if abs(z.imag) < 1e-12 else z
+    hist = pd.DataFrame(rows) if trace else None
+    return SolverResult(sol, converged, len(rows), float(err_est), float(abs(val)), hist, warnings, {"degree": n}, "Laguerre")
+
+
+def laguerre_all_roots(
+    coeffs: Sequence[float | complex],
+    tol: float = 1e-12,
+    max_iter: int = 100,
+) -> SolverResult:
+    """Find all real & complex roots of P(x) via Laguerre + Horner deflation + polishing."""
+    orig = _clean_poly_coeffs(coeffs)
+    cur = orig.copy()
+    roots: list[complex] = []
+    total_iters = 0
+    warnings: list[str] = []
+
+    while cur.size - 1 > 2:
+        res = laguerre(cur, x0=0.0 + 0j, tol=tol, max_iter=max_iter, trace=False)
+        total_iters += res.iterations
+        r = _polish_root_newton(orig, complex(res.solution))
+        roots.append(r)
+        _, _, cur = horner_eval(cur, r)
+
+    if cur.size - 1 == 2:
+        aa, bb, cc = complex(cur[0]), complex(cur[1]), complex(cur[2])
+        disc = np.sqrt(bb * bb - 4.0 * aa * cc)
+        roots.append(_polish_root_newton(orig, (-bb + disc) / (2.0 * aa)))
+        roots.append(_polish_root_newton(orig, (-bb - disc) / (2.0 * aa)))
+    elif cur.size - 1 == 1:
+        roots.append(_polish_root_newton(orig, -complex(cur[1]) / complex(cur[0])))
+
+    roots.sort(key=lambda z: (round(z.real, 8), round(z.imag, 8)))
+    max_res = max(abs(horner_eval(orig, r)[0]) for r in roots)
+    return SolverResult(np.asarray(roots, dtype=complex), True, total_iters, float(max_res), float(max_res), None, warnings, {"degree": orig.size - 1}, "LaguerreAllRoots")
+
+
+def lobachevsky_graeffe(
+    coeffs: Sequence[float],
+    max_squarings: int = 10,
+    tol: float = 1e-8,
+    trace: bool = True,
+) -> SolverResult:
+    """Normalized Lobachevsky / Dandelin-Graeffe root-squaring method for polynomial moduli."""
+    orig = np.asarray(_clean_poly_coeffs(coeffs), dtype=float)
+    n = orig.size - 1
+    b = orig.copy()
+    b /= np.max(np.abs(b))
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    prev_mod: np.ndarray | None = None
+    converged = False
+    err_est = float("inf")
+    moduli = np.zeros(n, dtype=float)
+
+    for s in range(1, max_squarings + 1):
+        signs = np.array([(-1.0) ** (n - k) for k in range(n + 1)], dtype=float)
+        b_neg = b * signs
+        conv = np.convolve(b, b_neg)
+        b_next = ((-1.0) ** n) * conv[0::2]
+        scale = float(np.max(np.abs(b_next)))
+        if scale == 0.0:
+            warnings.append("Graeffe coefficients vanished; stopped early.")
+            break
+        b = b_next / scale
+        power = 2.0 ** s
+        moduli = np.array(
+            [abs(b[k] / b[k - 1]) ** (1.0 / power) if abs(b[k - 1]) > 1e-300 else 0.0 for k in range(1, n + 1)],
+            dtype=float,
+        )
+        if prev_mod is not None:
+            err_est = float(np.max(np.abs(moduli - prev_mod)))
+        prev_mod = moduli.copy()
+        if trace:
+            rows.append({"iter": s, "power": int(power), "error_est": err_est, "moduli": moduli.tolist()})
+        if s >= 3 and err_est <= tol:
+            converged = True
+            break
+
+    # Assign real signs where P(+r) or P(-r) vanishes closely; warn on tied moduli
+    if n >= 2 and np.any(np.diff(np.sort(moduli)) < 1e-3 * np.maximum(1.0, np.sort(moduli)[1:])):
+        warnings.append("Equal/near-equal root moduli detected (possible complex conjugate or multiple roots); raw ratio magnitudes lose sign reliability.")
+
+    signed_roots = []
+    residuals = []
+    for r in moduli:
+        vp = abs(horner_eval(orig, r)[0])
+        vm = abs(horner_eval(orig, -r)[0])
+        if vp <= vm:
+            signed_roots.append(float(r))
+            residuals.append(vp)
+        else:
+            signed_roots.append(float(-r))
+            residuals.append(vm)
+
+    hist = pd.DataFrame(rows) if trace else None
+    max_res = float(max(residuals)) if residuals else 0.0
+    return SolverResult(
+        np.asarray(signed_roots, dtype=float),
+        converged,
+        len(rows),
+        float(err_est),
+        max_res,
+        hist,
+        warnings,
+        {"moduli": moduli},
+        "LobachevskyGraeffe",
+    )
+
+
+def _bairstow_double_horner(a: np.ndarray, u: float, v: float) -> tuple[np.ndarray, np.ndarray]:
+    """Divide descending polynomial a by x^2 + u*x + v twice for remainder and partials."""
+    n = a.size - 1
+    b = np.zeros(n + 1, dtype=float)
+    b[0] = a[0]
+    b[1] = a[1] - u * b[0]
+    for k in range(2, n + 1):
+        b[k] = a[k] - u * b[k - 1] - v * b[k - 2]
+
+    c = np.zeros(n, dtype=float)
+    c[0] = b[0]
+    if n >= 2:
+        c[1] = b[1] - u * c[0]
+    for k in range(2, n):
+        c[k] = b[k] - u * c[k - 1] - v * c[k - 2]
+    return b, c
+
+
+def bairstow(
+    coeffs: Sequence[float],
+    u0: float = 0.5,
+    v0: float = 0.5,
+    tol: float = 1e-10,
+    max_iter: int = 200,
+    trace: bool = True,
+) -> SolverResult:
+    """Bairstow's real quadratic-factor extractor for x^2 + u*x + v (Gautschi Sec. 4.8)."""
+    a = np.asarray(_clean_poly_coeffs(coeffs), dtype=float)
+    a = a / a[0]
+    n = a.size - 1
+    if n < 2:
+        raise ValueError("Bairstow requires polynomial degree >= 2.")
+    if n == 2:
+        u, v = float(a[1]), float(a[2])
+        disc = u * u - 4.0 * v
+        r1 = (-u + np.sqrt(complex(disc))) / 2.0
+        r2 = (-u - np.sqrt(complex(disc))) / 2.0
+        return SolverResult(np.array([r1, r2]), True, 0, 0.0, 0.0, pd.DataFrame(), [], {"u": u, "v": v, "quotient": np.array([1.0])}, "Bairstow")
+
+    u, v = float(u0), float(v0)
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    converged = False
+    err_est = float("inf")
+    rem_norm = float("inf")
+    b = np.zeros(n + 1)
+
+    for k in range(1, max_iter + 1):
+        b, c = _bairstow_double_horner(a, u, v)
+        b_n1, b_n = float(b[n - 1]), float(b[n])
+        rem_norm = math.hypot(b_n1, b_n)
+        c_n2 = float(c[n - 2])
+        c_n1 = float(c[n - 1])
+        c_n3 = float(c[n - 3]) if n >= 3 else 0.0
+        det = c_n2 * c_n2 - c_n1 * c_n3
+
+        if abs(det) < 1e-14:
+            u += 0.37
+            v += 0.53
+            warnings.append(f"Near-singular 2x2 Bairstow Jacobian at iter {k}; perturbed (u, v).")
+            continue
+
+        du = (b_n1 * c_n2 - b_n * c_n3) / det
+        dv = (c_n2 * b_n - c_n1 * b_n1) / det
+        u += du
+        v += dv
+        err_est = math.hypot(du, dv)
+
+        if trace:
+            rows.append({"iter": k, "u": u, "v": v, "du": du, "dv": dv, "error_est": err_est, "residual": rem_norm})
+
+        if err_est <= tol and rem_norm <= max(tol * 10.0, 1e-12):
+            converged = True
+            b, _ = _bairstow_double_horner(a, u, v)
+            rem_norm = math.hypot(float(b[n - 1]), float(b[n]))
+            break
+
+    disc = u * u - 4.0 * v
+    sdisc = np.sqrt(complex(disc))
+    pair = np.array([(-u + sdisc) / 2.0, (-u - sdisc) / 2.0], dtype=complex)
+    hist = pd.DataFrame(rows) if trace else None
+    meta = {"u": float(u), "v": float(v), "quotient": b[: n - 1].copy()}
+    return SolverResult(pair, converged, len(rows), float(err_est), float(rem_norm), hist, warnings, meta, "Bairstow")
+
+
+def bairstow_all_roots(
+    coeffs: Sequence[float],
+    tol: float = 1e-10,
+    max_iter: int = 200,
+) -> SolverResult:
+    """Extract all real & complex conjugate polynomial roots purely via real Bairstow steps."""
+    orig = np.asarray(_clean_poly_coeffs(coeffs), dtype=float)
+    cur = orig / orig[0]
+    roots: list[complex] = []
+    factors: list[tuple[float, float]] = []
+    warnings: list[str] = []
+    total_iters = 0
+
+    while cur.size - 1 >= 3:
+        n = cur.size - 1
+        u_init = float(cur[1] / cur[0]) if abs(cur[0]) > 0 else 0.5
+        v_init = float(cur[2] / cur[0]) if n >= 2 and abs(cur[0]) > 0 else 0.5
+        if abs(u_init) < 1e-6 and abs(v_init) < 1e-6:
+            u_init, v_init = 0.5, 0.5
+        res = bairstow(cur, u0=u_init, v0=v_init, tol=tol, max_iter=max_iter, trace=False)
+        if not res.converged:
+            res = bairstow(cur, u0=0.73, v0=-1.17, tol=tol, max_iter=max_iter, trace=False)
+        total_iters += res.iterations
+        warnings.extend(res.warnings)
+        factors.append((res.meta["u"], res.meta["v"]))
+        for r in res.solution:
+            roots.append(_polish_root_newton(orig, complex(r)))
+        cur = res.meta["quotient"]
+
+    if cur.size - 1 == 2:
+        u, v = float(cur[1] / cur[0]), float(cur[2] / cur[0])
+        factors.append((u, v))
+        sdisc = np.sqrt(complex(u * u - 4.0 * v))
+        roots.append(_polish_root_newton(orig, (-u + sdisc) / 2.0))
+        roots.append(_polish_root_newton(orig, (-u - sdisc) / 2.0))
+    elif cur.size - 1 == 1:
+        roots.append(_polish_root_newton(orig, complex(-cur[1] / cur[0])))
+
+    roots.sort(key=lambda z: (round(z.real, 8), round(z.imag, 8)))
+    max_res = max(abs(horner_eval(orig, r)[0]) for r in roots)
+    return SolverResult(
+        np.asarray(roots, dtype=complex),
+        True,
+        total_iters,
+        float(max_res),
+        float(max_res),
+        None,
+        warnings,
+        {"quadratic_factors": factors, "degree": orig.size - 1},
+        "BairstowAllRoots",
+    )
