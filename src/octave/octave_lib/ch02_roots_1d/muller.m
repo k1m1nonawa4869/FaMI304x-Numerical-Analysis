@@ -1,5 +1,5 @@
 function res = muller(f, x0, x1, x2, tol, max_iter)
-% MULLER Muller's quadratic-interpolation solver for real and complex roots.
+% MULLER Muller's quadratic-interpolation solver for real and complex roots with full table.
 %   res = muller(f, x0, x1, x2, tol, max_iter)
     if nargin < 5, tol = 1e-10; end
     if nargin < 6, max_iter = 100; end
@@ -7,7 +7,7 @@ function res = muller(f, x0, x1, x2, tol, max_iter)
     p0 = x0; p1 = x1; p2 = x2;
     f0 = f(p0); f1 = f(p1); f2 = f(p2);
     warnings_cell = {};
-    hist = zeros(0, 3);
+    hist = zeros(0, 5);
     converged = false;
     err_est = inf;
 
@@ -39,7 +39,7 @@ function res = muller(f, x0, x1, x2, tol, max_iter)
         p_new = p2 + dx;
         f_new = f(p_new);
         err_est = abs(dx);
-        hist(end + 1, :) = [k, err_est, abs(f_new)];
+        hist(end + 1, :) = [k, real(p_new), imag(p_new), err_est, abs(f_new)];
 
         p0 = p1; p1 = p2; p2 = p_new;
         f0 = f1; f1 = f2; f2 = f_new;

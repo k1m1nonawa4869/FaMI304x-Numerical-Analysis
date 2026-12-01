@@ -88,25 +88,34 @@ def test_parity_ch01_errors() -> None:
     from numlib import ch01_errors as ch1
 
     fwd = ch1.forward_error_propagation("(r**2 / 2) * (x - sin(x))", {"x": (1.65, 0.005), "r": (1.875, 0.0005)})
+    inv = ch1.inverse_error_equal_effects("(r**2 / 2) * (x - sin(x))", {"x": 1.65, "r": 1.875}, target_rel_error=0.0005)
     H5 = ch1.hilbert_matrix(5)
     cond_py = ch1.condition_number(H5)
+    ext_py = numlib.estimate_extrema_1d(lambda x: x**2 - 1.0, -1.0, 1.0, abs_val=True)
     oct_res = numlib.run_octave(
         """
-        ep = error_propagation_numeric(@(v) (v(2)^2 / 2) * (v(1) - sin(v(1))), [1.65; 1.875], [0.005; 0.0005]);
+        f_seg = @(v) (v(2)^2 / 2) * (v(1) - sin(v(1)));
+        ep = error_propagation_numeric(f_seg, [1.65; 1.875], [0.005; 0.0005]);
+        inv_o = inverse_error_equal_effects_numeric(f_seg, [1.65; 1.875], [], 0.0005);
         val_oct = ep.value;
         abs_oct = ep.abs_error;
+        inv_x_oct = inv_o.allowed_abs_errors(1);
         eps_oct = machine_epsilon_est(false);
-        cs = cond_summary(H5);
+        H5_oct = hilbert_matrix(5);
+        cs = cond_summary(H5_oct);
         cond2_oct = cs.cond_2;
+        [mn_oct, mx_oct, ~, ~] = estimate_extrema_1d(@(x) x^2 - 1.0, -1.0, 1.0, 2001, true);
         """,
-        inputs={"H5": H5},
-        outputs=["val_oct", "abs_oct", "eps_oct", "cond2_oct"],
+        outputs=["val_oct", "abs_oct", "inv_x_oct", "eps_oct", "cond2_oct", "mn_oct", "mx_oct"],
     )
     out = oct_res["outputs"]
     assert math.isclose(fwd["value"], float(out["val_oct"]), rel_tol=1e-12)
-    assert math.isclose(fwd["abs_error"], float(out["abs_oct"]), rel_tol=1e-8)
+    assert math.isclose(fwd["abs_error"], float(out["abs_oct"]), rel_tol=1e-11)
+    assert math.isclose(inv["allowed_abs_errors"]["x"], float(out["inv_x_oct"]), rel_tol=1e-11)
     assert math.isclose(ch1.machine_epsilon(), float(out["eps_oct"]), rel_tol=1e-15)
-    assert math.isclose(cond_py["cond_2"], float(out["cond2_oct"]), rel_tol=1e-8)
+    assert math.isclose(cond_py["cond_2"], float(out["cond2_oct"]), rel_tol=1e-10)
+    assert math.isclose(ext_py[0], float(out["mn_oct"]), abs_tol=1e-7)
+    assert math.isclose(ext_py[1], float(out["mx_oct"]), abs_tol=1e-7)
 
 
 def test_parity_ch02_roots_and_bairstow() -> None:
@@ -157,3 +166,12 @@ def test_parity_ch02_roots_and_bairstow() -> None:
     r_bai_oct = sorted(np.asarray(out["r_bai"], dtype=complex).ravel(), key=lambda z: (round(z.real, 7), round(z.imag, 7)))
     assert np.allclose(r_lag_py, r_lag_oct, rtol=1e-9, atol=1e-9)
     assert np.allclose(r_bai_py, r_bai_oct, rtol=1e-9, atol=1e-9)
+
+    c_gr_py = ch2.poly_from_roots([1.0, 2.5, -6.0])
+    r_gr_py = sorted(ch2.lobachevsky_graeffe(c_gr_py, max_squarings=8, tol=1e-9).solution)
+    oct_gr = numlib.run_octave(
+        "c_gr = poly_from_roots([1.0, 2.5, -6.0]); r_gr = lobachevsky_graeffe(c_gr, 8, 1e-9).solution;",
+        outputs=["c_gr", "r_gr"],
+    )["outputs"]
+    assert np.allclose(c_gr_py, np.asarray(oct_gr["c_gr"], dtype=float).ravel(), atol=1e-12)
+    assert np.allclose(r_gr_py, sorted(np.asarray(oct_gr["r_gr"], dtype=float).ravel()), rtol=1e-9, atol=1e-9)

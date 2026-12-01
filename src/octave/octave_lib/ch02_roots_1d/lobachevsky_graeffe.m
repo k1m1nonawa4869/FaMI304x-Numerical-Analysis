@@ -1,5 +1,5 @@
 function res = lobachevsky_graeffe(coeffs, max_squarings, tol)
-% LOBACHEVSKY_GRAEFFE Normalized Dandelin-Graeffe root-squaring moduli estimator.
+% LOBACHEVSKY_GRAEFFE Normalized Dandelin-Graeffe root-squaring from scratch (zero conv).
 %   res = lobachevsky_graeffe(coeffs, max_squarings, tol)
     if nargin < 2, max_squarings = 10; end
     if nargin < 3, tol = 1e-8; end
@@ -10,17 +10,26 @@ function res = lobachevsky_graeffe(coeffs, max_squarings, tol)
     n = length(orig) - 1;
     b = orig / max(abs(orig));
     warnings_cell = {};
-    hist = zeros(0, 3);
+    hist = zeros(0, 3 + n);
+    b_history = zeros(0, n + 1);
     prev_mod = [];
     converged = false;
     err_est = inf;
     moduli = zeros(1, n);
 
     for s = 1:max_squarings
-        signs = (-1.0) .^ (n:-1:0);
-        b_neg = b .* signs;
-        c = conv(b, b_neg);
-        b_next = ((-1.0) ^ n) * c(1:2:end);
+        % Textbook Graeffe explicit double-sum formula (1-based index k_idx = k + 1)
+        b_next = zeros(1, n + 1);
+        for k = 0:n
+            k_idx = k + 1;
+            cross_sum = 0.0;
+            j_max = min(k, n - k);
+            for j = 1:j_max
+                cross_sum = cross_sum + ((-1.0) ^ j) * b(k_idx - j) * b(k_idx + j);
+            end
+            b_next(k_idx) = ((-1.0) ^ k) * (b(k_idx) * b(k_idx) + 2.0 * cross_sum);
+        end
+
         sc = max(abs(b_next));
         if sc == 0
             warnings_cell{end + 1} = 'Graeffe coefficients vanished; stopped early.';
@@ -39,7 +48,8 @@ function res = lobachevsky_graeffe(coeffs, max_squarings, tol)
             err_est = max(abs(moduli - prev_mod));
         end
         prev_mod = moduli;
-        hist(end + 1, :) = [s, power_val, err_est];
+        hist(end + 1, :) = [s, power_val, err_est, moduli];
+        b_history(end + 1, :) = b;
         if s >= 3 && err_est <= tol
             converged = true;
             break;
@@ -71,5 +81,6 @@ function res = lobachevsky_graeffe(coeffs, max_squarings, tol)
         end
     end
 
-    res = make_result(signed_roots, converged, size(hist, 1), err_est, max_res, hist, warnings_cell, struct('moduli', moduli), 'LobachevskyGraeffe');
+    meta = struct('moduli', moduli, 'b_history', b_history);
+    res = make_result(signed_roots, converged, size(hist, 1), err_est, max_res, hist, warnings_cell, meta, 'LobachevskyGraeffe');
 end

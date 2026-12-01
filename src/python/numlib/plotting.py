@@ -75,7 +75,11 @@ def plot_empirical_order(
         ek = np.log10(errs[:-1])
         ek1 = np.log10(errs[1:])
         ax.scatter(ek, ek1, color="#1f77b4", zorder=3, label="Iterates $(e_k, e_{k+1})$")
-        slope, intercept = np.polyfit(ek, ek1, 1)
+        xm = float(np.mean(ek))
+        ym = float(np.mean(ek1))
+        denom = float(np.sum((ek - xm) ** 2))
+        slope = float(np.sum((ek - xm) * (ek1 - ym)) / denom) if denom > 0.0 else 0.0
+        intercept = ym - slope * xm
         est_p = float(slope)
         xs = np.linspace(ek.min(), ek.max(), 50)
         ax.plot(xs, slope * xs + intercept, "--", color="#d62728", label=f"Fit slope $p \\approx {est_p:.2f}$")

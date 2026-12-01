@@ -1,5 +1,5 @@
 function res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
-% BAIRSTOW_ROOTS Extract real quadratic factors x^2 + u*x + v in real arithmetic.
+% BAIRSTOW_ROOTS Extract real quadratic factors x^2 + u*x + v in real arithmetic with step trace.
 %   res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
     if nargin < 2, u0 = 0.5; end
     if nargin < 3, v0 = 0.5; end
@@ -12,9 +12,13 @@ function res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
     cur = orig / orig(1);
     roots_vec = zeros(0, 1);
     warnings_cell = {};
+    stage_hist = zeros(0, 7);
+    first_factor_hist = [];
     total_iters = 0;
+    stage_idx = 0;
 
     while (length(cur) - 1) >= 3
+        stage_idx = stage_idx + 1;
         n = length(cur) - 1;
         ui = u0;
         vi = v0;
@@ -22,15 +26,21 @@ function res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
             ui = cur(2) / cur(1);
             vi = cur(3) / cur(1);
         end
-        [u_f, v_f, q_rem, iters, conv_flag, warns] = local_bairstow_step(cur, ui, vi, tol, max_iter);
+        [u_f, v_f, q_rem, iters, conv_flag, warns, fhist, rem_n] = local_bairstow_step(cur, ui, vi, tol, max_iter);
         if ~conv_flag
-            [u_f, v_f, q_rem, iters2, ~, warns2] = local_bairstow_step(cur, 0.73, -1.17, tol, max_iter);
+            [u_f, v_f, q_rem, iters2, ~, warns2, fhist2, rem_n] = local_bairstow_step(cur, 0.73, -1.17, tol, max_iter);
             iters = iters + iters2;
             warns = [warns, warns2];
+            fhist = [fhist; fhist2];
+        end
+        if stage_idx == 1
+            first_factor_hist = fhist;
         end
         total_iters = total_iters + iters;
         warnings_cell = [warnings_cell, warns];
-        sdisc = sqrt(complex(u_f * u_f - 4.0 * v_f));
+        disc = u_f * u_f - 4.0 * v_f;
+        stage_hist(end + 1, :) = [stage_idx, n, u_f, v_f, disc, iters, rem_n];
+        sdisc = sqrt(complex(disc));
         roots_vec(end + 1, 1) = local_bairstow_polish(orig, (-u_f + sdisc) / 2.0);
         roots_vec(end + 1, 1) = local_bairstow_polish(orig, (-u_f - sdisc) / 2.0);
         cur = q_rem;
@@ -38,12 +48,17 @@ function res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
 
     deg_rem = length(cur) - 1;
     if deg_rem == 2
+        stage_idx = stage_idx + 1;
         u_f = cur(2) / cur(1);
         v_f = cur(3) / cur(1);
-        sdisc = sqrt(complex(u_f * u_f - 4.0 * v_f));
+        disc = u_f * u_f - 4.0 * v_f;
+        stage_hist(end + 1, :) = [stage_idx, 2, u_f, v_f, disc, 0, 0.0];
+        sdisc = sqrt(complex(disc));
         roots_vec(end + 1, 1) = local_bairstow_polish(orig, (-u_f + sdisc) / 2.0);
         roots_vec(end + 1, 1) = local_bairstow_polish(orig, (-u_f - sdisc) / 2.0);
     elseif deg_rem == 1
+        stage_idx = stage_idx + 1;
+        stage_hist(end + 1, :) = [stage_idx, 1, cur(2) / cur(1), 0.0, 0.0, 0, 0.0];
         roots_vec(end + 1, 1) = local_bairstow_polish(orig, -cur(2) / cur(1));
     end
 
@@ -54,17 +69,20 @@ function res = bairstow_roots(coeffs, u0, v0, tol, max_iter)
             max_res = abs(pv);
         end
     end
-    res = make_result(roots_vec, true, total_iters, max_res, max_res, [], warnings_cell, struct('degree', length(orig) - 1), 'BairstowAllRoots');
+    meta = struct('degree', length(orig) - 1, 'first_factor_hist', first_factor_hist);
+    res = make_result(roots_vec, true, total_iters, max_res, max_res, stage_hist, warnings_cell, meta, 'BairstowAllRoots');
 end
 
-function [u, v, quot, iters, converged, warns] = local_bairstow_step(a, u0, v0, tol, max_iter)
+function [u, v, quot, iters, converged, warns, fhist, rem_norm] = local_bairstow_step(a, u0, v0, tol, max_iter)
     n = length(a) - 1;
     u = u0;
     v = v0;
     warns = {};
     converged = false;
     iters = 0;
+    fhist = zeros(0, 10);
     b = zeros(1, n + 1);
+    rem_norm = inf;
     for k = 1:max_iter
         iters = k;
         b = zeros(1, n + 1);
@@ -83,6 +101,7 @@ function [u, v, quot, iters, converged, warns] = local_bairstow_step(a, u0, v0, 
         end
         bn1 = b(n);
         bn = b(n + 1);
+        rem_norm = hypot(bn1, bn);
         cn2 = c(n - 1);
         cn1 = c(n);
         if n >= 3
@@ -101,13 +120,15 @@ function [u, v, quot, iters, converged, warns] = local_bairstow_step(a, u0, v0, 
         dv = (cn2 * bn - cn1 * bn1) / det;
         u = u + du;
         v = v + dv;
-        if hypot(du, dv) <= tol && hypot(bn1, bn) <= max(tol * 10.0, 1e-12)
+        fhist(end + 1, :) = [k, u, v, bn1, bn, cn2, cn1, det, du, dv];
+        if hypot(du, dv) <= tol && rem_norm <= max(tol * 10.0, 1e-12)
             converged = true;
             b(1) = a(1);
             b(2) = a(2) - u * b(1);
             for j = 3:(n + 1)
                 b(j) = a(j) - u * b(j - 1) - v * b(j - 2);
             end
+            rem_norm = hypot(b(n), b(n + 1));
             break;
         end
     end

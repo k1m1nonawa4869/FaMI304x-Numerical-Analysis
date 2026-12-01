@@ -36,12 +36,22 @@ assert(length(xw) == 9 && length(yw) == 9);
 assert(xw(1) < 7.83 && xw(end) > 7.83);
 assert(info.center_local_idx == 5);
 
-% 6. Ch 01 error utilities
-ep_out = error_propagation_numeric(@(v) (v(2)^2 / 2) * (v(1) - sin(v(1))), [1.65; 1.875], [0.005; 0.0005]);
+% 6. Ch 01 ground-up error & conditioning utilities
+f_seg = @(v) (v(2)^2 / 2) * (v(1) - sin(v(1)));
+ep_out = error_propagation_numeric(f_seg, [1.65; 1.875], [0.005; 0.0005]);
 assert(abs(ep_out.value - ((1.875^2 / 2) * (1.65 - sin(1.65)))) < 1e-12);
+inv_out = inverse_error_equal_effects_numeric(f_seg, [1.65; 1.875], [], 0.0005);
+assert(abs(inv_out.allowed_abs_errors(1) * abs(inv_out.partials(1)) - 0.5 * inv_out.target_abs_error) < 1e-12);
 assert(abs(machine_epsilon_est(false) - eps) < 1e-15);
-cs = cond_summary(hilb(4));
+H4 = hilbert_matrix(4);
+x_h4 = gauss_solve_pp(H4, H4 * ones(4, 1));
+assert(max(abs(x_h4 - ones(4, 1))) < 1e-10);
+cs = cond_summary(H4);
 assert(cs.cond_2 > 1e4);
+
+% 6b. Ground-up 1D extrema estimator
+[mn, mx, ~, xm] = estimate_extrema_1d(@(x) x^2 - 1.0, -1.0, 1.0, 501, true);
+assert(abs(mn) < 1e-5 && abs(mx - 1.0) < 1e-5 && abs(xm) < 1e-3);
 
 % 7. Ch 02 root-finding & polynomial solvers
 c19 = [1, 1, -12, 5, -7, 15];
@@ -68,15 +78,18 @@ rfp = fixed_point(phi, 0.7, 1e-11, 'abs', 200, 0.06, 'posterior');
 rst = steffensen(phi, 0.7, 1e-11, 'abs', 100);
 assert(rfp.converged && rst.converged && abs(rfp.solution - rst.solution) < 1e-10);
 
-rmul = muller(@(z) polyval(c19, z), -0.8, 0.0, 0.9, 1e-10, 100);
-assert(rmul.converged && abs(polyval(c19, rmul.solution)) < 1e-9);
+rmul = muller(@(z) horner_eval(c19, z), -0.8, 0.0, 0.9, 1e-10, 100);
+[rmul_val, ~, ~] = horner_eval(c19, rmul.solution);
+assert(rmul.converged && abs(rmul_val) < 1e-9);
 
 rlag = laguerre_roots(c19, 1e-12, 100);
 rbai = bairstow_roots(c19, 0.5, 0.5, 1e-11, 200);
 assert(rlag.converged && rbai.converged && length(rlag.solution) == 5 && length(rbai.solution) == 5);
 assert(rlag.residual < 1e-10 && rbai.residual < 1e-10);
 
-rgr = lobachevsky_graeffe([1, 2.5, -24.5, 15.0], 8, 1e-8);
+c_gr = poly_from_roots([1.0, 2.5, -6.0]);
+assert(max(abs(c_gr - [1.0, 2.5, -18.5, 15.0])) < 1e-12);
+rgr = lobachevsky_graeffe(c_gr, 8, 1e-8);
 assert(rgr.residual < 1e-5);
 
 fprintf('ALL OCTAVE TESTS PASSED.\n');

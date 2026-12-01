@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -120,6 +121,48 @@ def check_stopping(
     return False
 
 
+def _golden_section_min(
+    eval_fn: Callable[[float], float],
+    left: float,
+    right: float,
+    tol: float = 1e-11,
+    max_iter: int = 80,
+) -> tuple[float, float]:
+    """Ground-up 1D Golden-Section minimization on [left, right] (zero SciPy)."""
+    a, b = float(left), float(right)
+    if a > b:
+        a, b = b, a
+    if b - a <= tol:
+        mid = 0.5 * (a + b)
+        return mid, eval_fn(mid)
+
+    inv_phi = (math.sqrt(5.0) - 1.0) / 2.0  # ~0.6180339887498949
+    x1 = b - inv_phi * (b - a)
+    x2 = a + inv_phi * (b - a)
+    f1 = eval_fn(x1)
+    f2 = eval_fn(x2)
+
+    for _ in range(max_iter):
+        if (b - a) <= tol:
+            break
+        if f1 <= f2:
+            b = x2
+            x2 = x1
+            f2 = f1
+            x1 = b - inv_phi * (b - a)
+            f1 = eval_fn(x1)
+        else:
+            a = x1
+            x1 = x2
+            f1 = f2
+            x2 = a + inv_phi * (b - a)
+            f2 = eval_fn(x2)
+
+    if f1 <= f2:
+        return x1, f1
+    return x2, f2
+
+
 def estimate_extrema_1d(
     func: Callable[[Any], Any],
     a: float,
@@ -127,18 +170,19 @@ def estimate_extrema_1d(
     n_grid: int = 2001,
     abs_val: bool = True,
 ) -> tuple[float, float, float, float]:
-    """Estimate global min and max of func (or |func|) on [a, b].
+    """Estimate global min and max of func (or |func|) on [a, b] from the ground up.
 
-    Evaluates across a dense grid and refines candidate local extrema using
-    bounded Brent optimization so interior peaks/troughs are never missed.
+    Scans a dense uniform grid and refines candidate local interior extrema brackets
+    using pure Golden-Section Search so interior peaks/troughs are never missed.
     Returns (min_val, max_val, x_min, x_max).
     """
+    a, b = float(a), float(b)
     if a > b:
         a, b = b, a
     if a == b:
         val = float(func(a))
         out = abs(val) if abs_val else val
-        return out, out, float(a), float(a)
+        return out, out, a, a
 
     grid = np.linspace(a, b, max(int(n_grid), 11))
     try:
@@ -154,32 +198,54 @@ def estimate_extrema_1d(
         y = float(func(x))
         return abs(y) if abs_val else y
 
-    from scipy.optimize import minimize_scalar
-
     idx_min = int(np.argmin(vals))
     idx_max = int(np.argmax(vals))
     min_val, x_min = float(vals[idx_min]), float(grid[idx_min])
     max_val, x_max = float(vals[idx_max]), float(grid[idx_max])
 
-    if 0 < idx_min < len(grid) - 1:
-        res_min = minimize_scalar(
-            _eval,
-            bounds=(float(grid[idx_min - 1]), float(grid[idx_min + 1])),
-            method="bounded",
-        )
-        if res_min.success and float(res_min.fun) < min_val:
-            min_val = float(res_min.fun)
-            x_min = float(res_min.x)
+    # Gather local min brackets + global min neighbor bracket (up to top 5 candidates)
+    local_min_indices = [
+        i for i in range(1, len(grid) - 1) if vals[i] <= vals[i - 1] and vals[i] <= vals[i + 1]
+    ]
+    local_min_indices.sort(key=lambda i: vals[i])
+    min_candidates = local_min_indices[:5]
+    if 0 < idx_min < len(grid) - 1 and idx_min not in min_candidates:
+        min_candidates.insert(0, idx_min)
 
-    if 0 < idx_max < len(grid) - 1:
-        res_max = minimize_scalar(
-            lambda t: -_eval(t),
-            bounds=(float(grid[idx_max - 1]), float(grid[idx_max + 1])),
-            method="bounded",
-        )
-        cand_max = -float(res_max.fun)
-        if res_max.success and cand_max > max_val:
-            max_val = cand_max
-            x_max = float(res_max.x)
+    for idx in min_candidates:
+        cx, cy = _golden_section_min(_eval, float(grid[idx - 1]), float(grid[idx + 1]))
+        if cy < min_val:
+            min_val, x_min = cy, cx
+
+    # Gather local max brackets + global max neighbor bracket (up to top 5 candidates)
+    local_max_indices = [
+        i for i in range(1, len(grid) - 1) if vals[i] >= vals[i - 1] and vals[i] >= vals[i + 1]
+    ]
+    local_max_indices.sort(key=lambda i: vals[i], reverse=True)
+    max_candidates = local_max_indices[:5]
+    if 0 < idx_max < len(grid) - 1 and idx_max not in max_candidates:
+        max_candidates.insert(0, idx_max)
+
+    for idx in max_candidates:
+        cx, neg_cy = _golden_section_min(lambda t: -_eval(t), float(grid[idx - 1]), float(grid[idx + 1]))
+        cy = -neg_cy
+        if cy > max_val:
+            max_val, x_max = cy, cx
 
     return min_val, max_val, x_min, x_max
+
+
+def empirical_order_sequence(errors: Sequence[float]) -> np.ndarray:
+    """Compute per-iteration empirical convergence order p_k = ln(e_{k+1}/e_k) / ln(e_k/e_{k-1})."""
+    e = np.asarray(errors, dtype=float).ravel()
+    p = np.full(e.size, np.nan, dtype=float)
+    for k in range(2, e.size):
+        e0, e1, e2 = abs(float(e[k - 2])), abs(float(e[k - 1])), abs(float(e[k]))
+        if min(e0, e1, e2) <= 1e-15:
+            continue
+        r1 = e1 / e0
+        r2 = e2 / e1
+        if r1 <= 0.0 or r2 <= 0.0 or abs(math.log(r1)) < 1e-12:
+            continue
+        p[k] = math.log(r2) / math.log(r1)
+    return p

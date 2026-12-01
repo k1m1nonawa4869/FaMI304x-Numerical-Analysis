@@ -1,5 +1,5 @@
 function res = chord_method(f, a, b, d2f, tol, tol_type, max_iter, error_mode)
-% CHORD_METHOD HUST Chord (Day cung) fixed Fourier endpoint solver.
+% CHORD_METHOD HUST Chord (Day cung) fixed Fourier endpoint solver with Golden-Section m1/M1.
 %   res = chord_method(f, a, b, d2f, tol, tol_type, max_iter, error_mode)
     if nargin < 4, d2f = []; end
     if nargin < 5, tol = 1e-8; end
@@ -53,17 +53,17 @@ function res = chord_method(f, a, b, d2f, tol, tol_type, max_iter, error_mode)
         end
     end
 
-    grid_x = linspace(a, b, 501);
     h_fd = max((b - a) * 1e-5, 1e-7);
-    df_vals = zeros(size(grid_x));
-    for gi = 1:length(grid_x)
-        df_vals(gi) = abs((f(grid_x(gi) + h_fd) - f(grid_x(gi) - h_fd)) / (2.0 * h_fd));
+    [m1_raw, M1, ~, ~] = estimate_extrema_1d(@(z) (f(z + h_fd) - f(z - h_fd)) / (2.0 * h_fd), a, b, 501, true);
+    m1 = max(m1_raw, 1e-14);
+    if M1 > m1
+        factor_step = (M1 - m1) / m1;
+    else
+        factor_step = 1.0;
     end
-    m1 = max(min(df_vals), 1e-14);
-    M1 = max(df_vals);
 
     fx = f(x);
-    hist = zeros(0, 4);
+    hist = zeros(0, 7);
     converged = false;
     err_est = inf;
 
@@ -75,21 +75,24 @@ function res = chord_method(f, a, b, d2f, tol, tol_type, max_iter, error_mode)
         end
         x_new = x - fx * (x - d) / denom;
         fx_new = f(x_new);
+        step_diff = abs(x_new - x);
+        err_res = abs(fx_new) / m1;
+        err_stp = factor_step * step_diff;
         [raw_step, ~] = local_step_err(x_new, x, tol_type);
 
         if strcmp(error_mode, 'residual')
             if strcmp(tol_type, 'rel') && abs(x_new) >= 1e-15
                 err_est = abs(fx_new) / (m1 * abs(x_new));
             else
-                err_est = abs(fx_new) / m1;
+                err_est = err_res;
             end
         elseif strcmp(error_mode, 'step') && M1 > m1
-            err_est = ((M1 - m1) / m1) * raw_step;
+            err_est = factor_step * raw_step;
         else
             err_est = raw_step;
         end
 
-        hist(end + 1, :) = [k, x_new, fx_new, err_est];
+        hist(end + 1, :) = [k, x_new, fx_new, step_diff, err_res, err_stp, err_est];
         x = x_new;
         fx = fx_new;
         if err_est <= tol || fx == 0
@@ -101,7 +104,7 @@ function res = chord_method(f, a, b, d2f, tol, tol_type, max_iter, error_mode)
         end
     end
 
-    meta = struct('fixed_endpoint', d, 'm1', m1, 'M1', M1, 'error_mode', error_mode);
+    meta = struct('fixed_endpoint', d, 'm1', m1, 'M1', M1, 'factor_step', factor_step, 'error_mode', error_mode);
     res = make_result(x, converged, size(hist, 1), err_est, abs(fx), hist, warnings_cell, meta, 'Chord');
 end
 

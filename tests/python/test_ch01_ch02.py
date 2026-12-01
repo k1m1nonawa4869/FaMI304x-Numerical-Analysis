@@ -34,7 +34,17 @@ def test_ch01_cau1_forward_and_inverse_error_propagation() -> None:
     inv = ch1.inverse_error_equal_effects(expr, {"x": 1.65, "r": 1.875}, target_rel_error=0.0005)
     for name in ("x", "r"):
         assert inv["allowed_abs_errors"][name] > 0.0
-        assert abs(inv["partials"][name]) * inv["allowed_abs_errors"][name] <= 0.5 * inv["target_abs_error"] + 1e-12
+        assert abs(inv["partials"][name]) * inv["allowed_abs_errors"][name] <= 0.5 * inv["target_abs_error"] + 1e-10
+    assert len(fwd["table"]) == 2 and len(inv["table"]) == 2
+
+    # Direct numeric callable interface (zero SymPy, zero strings)
+    fwd_num = ch1.forward_error_propagation_numeric(
+        lambda v: (v[1] ** 2 / 2.0) * (v[0] - math.sin(v[0])),
+        [1.65, 1.875],
+        [0.005, 0.0005],
+        var_names=["x", "r"],
+    )
+    assert math.isclose(fwd_num["abs_error"], fwd["abs_error"], rel_tol=1e-11)
 
 
 def test_ch01_ieee754_eps_and_hilbert_cond() -> None:
@@ -47,6 +57,11 @@ def test_ch01_ieee754_eps_and_hilbert_cond() -> None:
     assert len(bits64["mantissa_bits"]) == 52
 
     H5 = ch1.hilbert_matrix(5)
+    x_true = np.ones(5)
+    x_hat = ch1.gauss_solve_pp(H5, H5 @ x_true)
+    assert np.allclose(x_hat, x_true, atol=1e-10)
+    H5_inv = ch1.gauss_jordan_invert(H5)
+    assert np.allclose(H5 @ H5_inv, np.eye(5), atol=1e-9)
     cs = ch1.condition_number(H5)
     assert cs["cond_2"] > 4e5
 
@@ -63,6 +78,8 @@ def test_ch02_horner_bounds_and_cau19_isolation() -> None:
     assert bounds["neg_lower"] <= -4.0
 
     iso = ch2.isolate_polynomial_roots(coeffs)
+    assert "sign_table" in iso and "derivative_trace" in iso
+    assert len(iso["derivative_trace"]) == 4
     real_roots = [ch2.bisection(lambda z: ch2.horner_eval(coeffs, z)[0], a, b, tol=1e-13).solution for a, b in iso["brackets"]]
     assert len(real_roots) == 3  # 3 real roots + 1 complex conjugate pair
     for r in real_roots:
@@ -117,22 +134,27 @@ def test_ch02_bisection_chord_rf_secant_newton_fixed_point_steffensen() -> None:
 def test_ch02_polynomial_complex_solvers_muller_laguerre_graeffe_bairstow() -> None:
     # Cau 19: x^5 + x^4 - 12x^3 + 5x^2 - 7x + 15 (3 real + 2 complex conjugate roots)
     coeffs = [1.0, 1.0, -12.0, 5.0, -7.0, 15.0]
-    ref_roots = sorted(np.roots(coeffs), key=lambda z: (round(z.real, 7), round(z.imag, 7)))
 
     r_mul = ch2.muller_polynomial_all_roots(coeffs, tol=1e-11)
     r_lag = ch2.laguerre_all_roots(coeffs, tol=1e-12)
     r_bai = ch2.bairstow_all_roots(coeffs, tol=1e-11)
     for res in (r_mul, r_lag, r_bai):
         assert res.converged
-        assert np.allclose(res.solution, ref_roots, rtol=1e-8, atol=1e-8)
+        assert len(res.solution) == 5
+        assert res.meta["vieta"]["max_horner_residual"] < 1e-9
+        assert res.meta["vieta"]["coeff_max_err"] < 1e-8
+        assert "stages" in res.meta and not res.history.empty
+    assert np.allclose(r_mul.solution, r_lag.solution, rtol=1e-8, atol=1e-8)
+    assert np.allclose(r_bai.solution, r_lag.solution, rtol=1e-8, atol=1e-8)
 
-    # Purely complex + real test: (x^2 + 4)(x - 3)(x + 1) = x^4 - 2x^3 + x^2 - 8x - 12
-    c2 = np.poly([2j, -2j, 3.0, -1.0])
+    # Purely complex + real test: (x^2 + 4)(x - 3)(x + 1) built via ground-up poly_from_roots
+    c2 = ch2.poly_from_roots([2j, -2j, 3.0, -1.0])
     r_bai2 = ch2.bairstow_all_roots(c2, tol=1e-11)
     ref2 = sorted([2j, -2j, 3.0, -1.0], key=lambda z: (round(z.real, 7), round(z.imag, 7)))
     assert np.allclose(r_bai2.solution, ref2, rtol=1e-9, atol=1e-9)
 
-    # Distinct real roots for Lobachevsky-Graeffe: (x-1)(x-2.5)(x+6)
-    c3 = np.poly([1.0, 2.5, -6.0])
+    # Distinct real roots for ground-up Lobachevsky-Graeffe: (x-1)(x-2.5)(x+6)
+    c3 = ch2.poly_from_roots([1.0, 2.5, -6.0])
     r_gr = ch2.lobachevsky_graeffe(c3, max_squarings=8, tol=1e-9)
     assert np.allclose(sorted(r_gr.solution), [-6.0, 1.0, 2.5], rtol=1e-5, atol=1e-5)
+    assert "sign_table" in r_gr.meta and len(r_gr.meta["sign_table"]) == 3

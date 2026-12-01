@@ -9,18 +9,13 @@
 ## Highlights — What Changed from `v1` to `v2`
 
 - **1 Chapter = 1 Folder, 1 Algorithm = 1 Unified `.ipynb`**: Split monolithic notebooks into focused, self-contained notebooks with top breadcrumb navigation links (`← Prev · Chapter Overview · Next →`).
-- **Standardized 9-Pillar Textbook Structure**: Every algorithm notebook follows a consistent 8-Block layout:
-  1. Core Idea, Derivation & Visual Mechanics Plot (**Pillar 1**)
-  2. Formal Specification & Line-Numbered Pseudocode (**Pillar 2**)
-  3. Analytical Fact Sheet & Convergence / Error / Efficiency / Stability / Complexity Proofs (**Pillars 3–7**)
-  4. Practical Stopping Rules & Edge-Case Warnings (**Pillar 8**)
-  5. Pure "Read-the-Math" Teaching Code (10–25 lines)
-  6. Production `numlib` Benchmark on real HUST MI3041 problems + empirical log-log convergence order plot
-  7. Live `%%octave` Mirror calling `src/octave/octave_lib/*.m` + automated `np.allclose` parity assertion
-  8. Live Failure-Mode Demo + `# === EDIT ONLY THIS BLOCK ===` Plug-Your-Own-Data Playground + Selection Takeaway (**Pillar 9**)
+- **Textbook-Grade Ground-Up Standard (Zero Math Black Boxes + Full Proofs + Full Step Traces)**:
+  - **Full Written Proofs for All 9 Pillars**: Every algorithm notebook writes out complete Theorems and Proofs for existence/uniqueness, convergence, error bounds, asymptotic order $p$ & Ostrowski efficiency $I = p^{1/m}$, conditioning, and FLOP complexity.
+  - **100% Ground-Up Algorithms & Error Estimators**: Zero `scipy.optimize`, `np.roots`, `np.poly`, `np.convolve`, `np.polyfit`, `np.linalg.{cond,inv,solve}`, Octave `polyval`/`conv`/`cond`/`inv`/`hilb`, or `sympy` inside algorithms or error estimators — replaced with dense-grid + Golden-Section `estimate_extrema_1d`, 4th-order Richardson central-FD partials, Gauss-PP, Gauss-Jordan $A^{-1}$, Power-Iteration $\lVert A \rVert_2$, double-sum Graeffe, `poly_from_roots` + `vieta_check`, and OLS empirical order estimation (enforced by automated tests!).
+  - **Legacy `v1`-Grade Intermediate Step Tables**: Every notebook prints pre-flight diagnostics ($m_1, M_1, M_2, q, N_{\text{prior}}$, Fourier checks, Cauchy bounds, per-variable partial derivative breakdowns) and full step-by-step iteration tables + strict/wide reliable-digit rounding in **both Python and GNU Octave** (`print_history_table`).
 - **Zero-Dependency `%%octave` Bridge**: `numlib.octave_bridge` runs `octave-cli` headlessly with `.mat` variable marshaling (`%%octave -i ... -o ...`), inline figure capture (`%%octave --plot`), and automatic Windows Conda vs. MSYS2 DLL isolation so MKL (`numpy`) and OpenBLAS (`octave`) never collide.
 - **100% MATLAB-Compatible Octave Library**: Every `.m` file under `src/octave/octave_lib/` is automatically linted for strict MATLAB/Octave intersection syntax (`%` comments, `~=`, `end`, single-quoted strings, one public function per `.m` file).
-- **Universal Real-Data Loader**: `numlib.io` and `octave_lib/io_utils/` handle European `;`/`,` CSVs (`19data.csv`), `.xlsx` sheets with leading hints or multiple horizontal blocks (`data_cau11.xlsx`, `data_cau19.xlsx`, `data_cau23.xlsx`), fraction `.txt` matrices (`1/3`), and SymPy function/Jacobian parsing (`make_func`, `make_system`, `verify_jacobian`).
+- **Universal Real-Data Loader**: `numlib.io` and `octave_lib/io_utils/` handle European `;`/`,` CSVs (`19data.csv`), `.xlsx` sheets with leading hints or multiple horizontal blocks (`data_cau11.xlsx`, `data_cau19.xlsx`, `data_cau23.xlsx`), fraction `.txt` matrices (`1/3`), and convenience string-to-callable parsers (`make_func`, `make_system`, `verify_jacobian`).
 
 ---
 
@@ -38,9 +33,9 @@
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
 | 3 | `01_00_Overview_and_Concepts.ipynb` | `[Overview]` | Error taxonomy, strict vs. wide reliable digits (*chữ số đáng tin*), truncation vs. round-off U-curve, and Chapter 01 quick reference. |
-| 4 | `01_01_Error_Propagation_Forward_and_Inverse.ipynb` | `[Core]` | Symbolic total-differential forward error & Inverse Equal-Effects Principle (*Nguyên lý ảnh hưởng đều*) on **MI3041 Câu 1** circular segment ($x=1.65\text{ rad}, r=1.875\text{ m}$). |
-| 5 | `01_02_Machine_Arithmetic_and_Instability.ipynb` | `[Core/Ext]` | IEEE-754 bit anatomy (`float32`/`float64`), empirical $\varepsilon_{\text{mach}}$, catastrophic cancellation ($1-\cos x$ & stabilized quadratic formula), and unstable forward vs. stable backward recurrence. |
-| 6 | `01_03_Norms_and_Conditioning.ipynb` | `[Core]` | Matrix norms ($L_1, L_2, L_\infty, L_F$), condition number $\kappa(A)$, and Hilbert matrix $H_n$ residual-vs-true-error trap. |
+| 4 | `01_01_Error_Propagation_Forward_and_Inverse.ipynb` | `[Core]` | Ground-up 4th-order Richardson FD total-differential forward error & Inverse Equal-Effects Principle (*Nguyên lý ảnh hưởng đều*) on **MI3041 Câu 1** circular segment ($x=1.65\text{ rad}, r=1.875\text{ m}$). |
+| 5 | `01_02_Machine_Arithmetic_and_Instability.ipynb` | `[Core/Ext]` | IEEE-754 bit anatomy (`float32`/`float64`), empirical $\varepsilon_{\text{mach}}$, catastrophic cancellation ($1-\cos x$ vs. Taylor exact ref & stabilized quadratic formula), and full $n=0..21$ forward vs. backward recurrence blowup. |
+| 6 | `01_03_Norms_and_Conditioning.ipynb` | `[Core]` | Ground-up matrix norms ($L_1, L_2\text{ via Power Iter}, L_\infty, L_F$), Gauss-PP solve, Gauss-Jordan $A^{-1}$, condition number $\kappa(A)$, and Hilbert $H_n$ residual-vs-true-error trap. |
 
 ### Chapter 02 — 1D Root-Finding (`notebooks/02_Root_Finding_1D/` · MI3041 Ch. 2)
 
@@ -51,7 +46,7 @@
 | 9 | `02_02_Bisection.ipynb` | `[Core]` | A priori $N(\varepsilon)$ & a posteriori bounds, zero-guarded relative tolerance, tangent-root & pole failure demos. |
 | 10 | `02_03_Chord_Regula_Falsi_and_Illinois.ipynb` | `[Core/Ext]` | HUST Chord (*Dây cung*) with fixed Fourier endpoint & $m_1/M_1$ bounds vs. bracketed Regula Falsi, **Illinois**, and **Ridders** curing $x^{10}-1=0$ stalling. |
 | 11 | `02_04_Secant.ipynb` | `[Core/Ext]` | True 2-moving-point Secant ($p \approx 1.618$, efficiency $I = 1.618$) with empirical order plot. |
-| 12 | `02_05_Newton_Raphson.ipynb` | `[Core]` | Fourier validator, dense-grid + Brent $m_1/M_2$ estimation, quadratic & residual bounds, Modified Newton ($m>1$), and safeguarded Newton-Bisection hybrid. |
+| 12 | `02_05_Newton_Raphson.ipynb` | `[Core]` | Fourier proof & validator, dense-grid + Golden-Section $m_1/M_2$ estimation, quadratic & residual bounds, Modified Newton ($m>1$), and safeguarded Newton-Bisection hybrid. |
 | 13 | `02_06_Fixed_Point_Iteration.ipynb` | `[Core]` | Banach contraction check $q = \max\lvert\varphi'\rvert < 1$, cobweb diagram visualizer on `Câu 13a/13d`, and diverging-rearrangement failure demo. |
 | 14 | `02_07_Aitken_and_Steffensen.ipynb` | `[Ext]` | Aitken $\Delta^2$ acceleration & Steffensen quadratic ($p=2$) derivative-free fixed-point solver. |
 | 15 | `02_08_Muller_Method.ipynb` | `[Ext]` | Complex quadratic-interpolation solver ($p \approx 1.839$) with Horner deflation + Newton polishing on `Câu 19`. |
@@ -63,10 +58,10 @@
 
 ## Key Mathematical & Code Bug Fixes vs. `v1`
 
-- **Fixed Endpoint-Only $m_1, M_2$ Trap**: `numlib.core.estimate_extrema_1d` scans a dense grid refined with bounded Brent optimization instead of checking only interval endpoints `[a, b]`.
-- **Fixed Division-by-Zero Stopping Bug**: `relative_error` safely falls back to absolute error when $\|x_{\text{new}}\| < 10^{-15}$.
+- **Fixed Endpoint-Only $m_1, M_2$ Trap (Zero SciPy Black Boxes)**: `numlib.core.estimate_extrema_1d` and `octave_lib/core/estimate_extrema_1d.m` scan a dense uniform grid refined with ground-up Golden-Section Search instead of calling SciPy/black-box optimizers or checking only `[a, b]`.
+- **Fixed Division-by-Zero Stopping Bug**: `relative_error` safely falls back to absolute error when $\lVert x_{\text{new}}\rVert < 10^{-15}$.
 - **Separated Chord (*Dây cung*) vs. True Secant**: Distinct implementations with exact Fourier fixed-endpoint selection (`chord_method`) vs. 2-moving-point superlinear `secant`, plus Illinois & Ridders fixes for one-sided Regula Falsi stalling.
-- **Fixed Complex Polynomial Solvers**: Added normalized Graeffe root-squaring (preventing `float64` overflow), true quadratic-interpolation Muller, cubic Laguerre, and real-arithmetic Bairstow quadratic factorization with singular-Jacobian perturbation restarts and original-polynomial Newton polishing.
+- **Fixed Complex Polynomial Solvers (Zero `np.roots`/`np.poly`/`np.convolve`)**: Added ground-up double-sum Lobachevsky-Graeffe root-squaring (preventing `float64` overflow), true quadratic-interpolation Muller, cubic Laguerre, real-arithmetic Bairstow quadratic factorization with singular-Jacobian restarts, original-polynomial Newton polishing, and ground-up `poly_from_roots` + `vieta_check`.
 
 ---
 

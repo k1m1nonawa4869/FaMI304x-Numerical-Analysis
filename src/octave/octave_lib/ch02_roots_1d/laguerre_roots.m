@@ -1,5 +1,5 @@
 function res = laguerre_roots(coeffs, tol, max_iter)
-% LAGUERRE_ROOTS Find all real & complex polynomial roots via Laguerre + deflation.
+% LAGUERRE_ROOTS Find all real & complex polynomial roots via Laguerre + deflation + trace.
 %   res = laguerre_roots(coeffs, tol, max_iter)
     if nargin < 2, tol = 1e-12; end
     if nargin < 3, max_iter = 100; end
@@ -9,24 +9,49 @@ function res = laguerre_roots(coeffs, tol, max_iter)
     orig = orig(idx_nz:end);
     cur = orig;
     roots_vec = zeros(0, 1);
+    stage_hist = zeros(0, 7);
+    first_root_hist = [];
     total_iters = 0;
+    stage_idx = 0;
 
     while (length(cur) - 1) > 2
-        [r, iters] = local_laguerre_single(cur, 0.0, tol, max_iter);
+        stage_idx = stage_idx + 1;
+        deg = length(cur) - 1;
+        [r_raw, iters, rhist] = local_laguerre_single(cur, 0.0, tol, max_iter);
+        if stage_idx == 1
+            first_root_hist = rhist;
+        end
         total_iters = total_iters + iters;
-        r = local_polish_root(orig, r);
-        roots_vec(end + 1, 1) = r;
-        [~, ~, cur] = horner_eval(cur, r);
+        r_pol = local_polish_root(orig, r_raw);
+        roots_vec(end + 1, 1) = r_pol;
+        [rv_raw, ~, ~] = horner_eval(orig, r_raw);
+        [rv_pol, ~, ~] = horner_eval(orig, r_pol);
+        stage_hist(end + 1, :) = [stage_idx, deg, real(r_pol), imag(r_pol), iters, abs(rv_raw), abs(rv_pol)];
+        [~, ~, cur] = horner_eval(cur, r_pol);
     end
 
     deg_rem = length(cur) - 1;
     if deg_rem == 2
+        stage_idx = stage_idx + 1;
         aa = cur(1); bb = cur(2); cc = cur(3);
         disc = sqrt(bb * bb - 4.0 * aa * cc);
-        roots_vec(end + 1, 1) = local_polish_root(orig, (-bb + disc) / (2.0 * aa));
-        roots_vec(end + 1, 1) = local_polish_root(orig, (-bb - disc) / (2.0 * aa));
+        cands = [(-bb + disc) / (2.0 * aa), (-bb - disc) / (2.0 * aa)];
+        for ci = 1:2
+            r_raw = cands(ci);
+            r_pol = local_polish_root(orig, r_raw);
+            roots_vec(end + 1, 1) = r_pol;
+            [rv_raw, ~, ~] = horner_eval(orig, r_raw);
+            [rv_pol, ~, ~] = horner_eval(orig, r_pol);
+            stage_hist(end + 1, :) = [stage_idx, 2, real(r_pol), imag(r_pol), 0, abs(rv_raw), abs(rv_pol)];
+        end
     elseif deg_rem == 1
-        roots_vec(end + 1, 1) = local_polish_root(orig, -cur(2) / cur(1));
+        stage_idx = stage_idx + 1;
+        r_raw = -cur(2) / cur(1);
+        r_pol = local_polish_root(orig, r_raw);
+        roots_vec(end + 1, 1) = r_pol;
+        [rv_raw, ~, ~] = horner_eval(orig, r_raw);
+        [rv_pol, ~, ~] = horner_eval(orig, r_pol);
+        stage_hist(end + 1, :) = [stage_idx, 1, real(r_pol), imag(r_pol), 0, abs(rv_raw), abs(rv_pol)];
     end
 
     max_res = 0.0;
@@ -36,17 +61,20 @@ function res = laguerre_roots(coeffs, tol, max_iter)
             max_res = abs(pv);
         end
     end
-    res = make_result(roots_vec, true, total_iters, max_res, max_res, [], {}, struct('degree', length(orig) - 1), 'LaguerreAllRoots');
+    meta = struct('degree', length(orig) - 1, 'first_root_hist', first_root_hist);
+    res = make_result(roots_vec, true, total_iters, max_res, max_res, stage_hist, {}, meta, 'LaguerreAllRoots');
 end
 
-function [z, iters] = local_laguerre_single(c, z0, tol, max_iter)
+function [z, iters, rhist] = local_laguerre_single(c, z0, tol, max_iter)
     n = length(c) - 1;
     z = z0;
     iters = 0;
+    rhist = zeros(0, 6);
     for k = 1:max_iter
         iters = k;
         [val, dval, q] = horner_eval(c, z);
         if abs(val) < tol * 1e-2
+            rhist(end + 1, :) = [k, real(z), imag(z), 0.0, abs(val), 0.0];
             return;
         end
         if length(q) >= 2
@@ -71,6 +99,8 @@ function [z, iters] = local_laguerre_single(c, z0, tol, max_iter)
             dz = n / denom;
         end
         z = z - dz;
+        [vn, ~, ~] = horner_eval(c, z);
+        rhist(end + 1, :) = [k, real(z), imag(z), abs(dz), abs(vn), abs(G)];
         if abs(dz) <= tol
             return;
         end

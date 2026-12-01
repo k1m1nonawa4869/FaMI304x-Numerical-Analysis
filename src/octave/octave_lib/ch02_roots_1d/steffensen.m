@@ -1,5 +1,5 @@
 function res = steffensen(phi, x0, tol, tol_type, max_iter)
-% STEFFENSEN Steffensen's quadratically convergent fixed-point accelerator.
+% STEFFENSEN Steffensen's quadratically convergent fixed-point accelerator with full step table.
 %   res = steffensen(phi, x0, tol, tol_type, max_iter)
     if nargin < 3, tol = 1e-10; end
     if nargin < 4, tol_type = 'abs'; end
@@ -7,7 +7,7 @@ function res = steffensen(phi, x0, tol, tol_type, max_iter)
 
     x = x0;
     warnings_cell = {};
-    hist = zeros(0, 4);
+    hist = zeros(0, 7);
     converged = false;
     err_est = inf;
     res_val = abs(phi(x) - x);
@@ -32,7 +32,7 @@ function res = steffensen(phi, x0, tol, tol_type, max_iter)
             err_est = abs(x_new - x);
         end
         res_val = abs(phi(x_new) - x_new);
-        hist(end + 1, :) = [k, x_new, err_est, res_val];
+        hist(end + 1, :) = [k, x, y1, y2, x_new, err_est, res_val];
         x = x_new;
         if err_est <= tol || res_val == 0
             converged = true;

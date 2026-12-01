@@ -1,5 +1,5 @@
 function res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
-% REGULA_FALSI Bracketed Regula Falsi, Illinois, and Ridders solver.
+% REGULA_FALSI Bracketed Regula Falsi, Illinois, and Ridders solver with rich history.
 %   res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
     if nargin < 4, tol = 1e-8; end
     if nargin < 5, tol_type = 'abs'; end
@@ -34,7 +34,7 @@ function res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
     c_prev = a;
     c = b;
     fc = fb;
-    hist = zeros(0, 5);
+    hist = zeros(0, 7);
     converged = false;
     err_est = abs(b - a);
 
@@ -45,7 +45,7 @@ function res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
             s = sqrt(max(0.0, fm * fm - fa * fb));
             if s == 0
                 c = mid; fc = fm; err_est = 0.0;
-                hist(end + 1, :) = [k, a, b, c, 0.0];
+                hist(end + 1, :) = [k, a, b, abs(b - a), c, fc, 0.0];
                 converged = true;
                 break;
             end
@@ -61,7 +61,7 @@ function res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
             else
                 err_est = 0.5 * abs(b - a);
             end
-            hist(end + 1, :) = [k, a, b, c, err_est];
+            hist(end + 1, :) = [k, a, b, abs(b - a), c, fc, err_est];
             if fc == 0 || (k > 1 && err_est <= tol)
                 if fc == 0, err_est = 0.0; end
                 converged = true;
@@ -90,7 +90,7 @@ function res = regula_falsi(f, a, b, tol, tol_type, max_iter, variant)
         else
             err_est = abs(b - a);
         end
-        hist(end + 1, :) = [k, a, b, c, err_est];
+        hist(end + 1, :) = [k, a, b, abs(b - a), c, fc, err_est];
         if fc == 0 || (k > 1 && err_est <= tol)
             if fc == 0, err_est = 0.0; end
             converged = true;

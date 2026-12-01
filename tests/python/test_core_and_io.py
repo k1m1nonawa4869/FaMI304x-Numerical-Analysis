@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 import numpy as np
 import pytest
@@ -11,6 +12,46 @@ import numlib
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
+
+
+def test_no_forbidden_math_blackboxes() -> None:
+    """Enforce zero outside math black boxes inside algorithm & error-estimation modules."""
+    py_dir = REPO_ROOT / "src" / "python" / "numlib"
+    py_targets = [
+        py_dir / "core.py",
+        py_dir / "plotting.py",
+        py_dir / "ch01_errors.py",
+        py_dir / "ch02_roots_1d.py",
+    ]
+    forbidden_py = [
+        r"\bscipy\.optimize\b",
+        r"\bscipy\.linalg\b",
+        r"\bscipy\.integrate\b",
+        r"\bscipy\.interpolate\b",
+        r"\bimport\s+sympy\b",
+        r"\bfrom\s+sympy\b",
+        r"\bnp\.roots\b",
+        r"\bnp\.poly\b",
+        r"\bnp\.convolve\b",
+        r"\bnp\.polyfit\b",
+        r"\bnp\.linalg\.(cond|inv|solve|eig|svd|qr|lstsq)\b",
+    ]
+    for fp in py_targets:
+        src = fp.read_text(encoding="utf-8")
+        for pat in forbidden_py:
+            assert not re.search(pat, src), f"Forbidden black-box pattern {pat!r} found in {fp.name}"
+
+    oct_dir = REPO_ROOT / "src" / "octave" / "octave_lib"
+    oct_targets = (
+        list((oct_dir / "core").glob("*.m"))
+        + list((oct_dir / "ch01_errors").glob("*.m"))
+        + list((oct_dir / "ch02_roots_1d").glob("*.m"))
+    )
+    forbidden_oct = re.compile(r"\b(polyval|conv|cond|inv|hilb|roots|poly|lu|chol|eig|svd|qr)\s*\(")
+    for fp in oct_targets:
+        for lineno, line in enumerate(fp.read_text(encoding="utf-8").splitlines(), start=1):
+            code = line.split("%", 1)[0]
+            assert not forbidden_oct.search(code), f"Forbidden Octave black-box call in {fp.name}:{lineno} -> {line}"
 
 
 def test_solver_result_summary_and_relative_error() -> None:

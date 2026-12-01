@@ -1,5 +1,5 @@
 function res = bisection(f, a, b, tol, tol_type, max_iter, stop_mode)
-% BISECTION Bisection root solver returning standardized SolverResult struct.
+% BISECTION Bisection root solver with full step-by-step history.
 %   res = bisection(f, a, b, tol, tol_type, max_iter, stop_mode)
     if nargin < 4, tol = 1e-8; end
     if nargin < 5, tol_type = 'abs'; end
@@ -13,11 +13,11 @@ function res = bisection(f, a, b, tol, tol_type, max_iter, stop_mode)
     fb = f(b);
     warnings_cell = {};
     if fa == 0
-        res = make_result(a, true, 0, 0.0, 0.0, [], warnings_cell, struct('stop_mode', stop_mode), 'Bisection');
+        res = make_result(a, true, 0, 0.0, 0.0, [], warnings_cell, struct('stop_mode', stop_mode, 'n_prior', 0), 'Bisection');
         return;
     end
     if fb == 0
-        res = make_result(b, true, 0, 0.0, 0.0, [], warnings_cell, struct('stop_mode', stop_mode), 'Bisection');
+        res = make_result(b, true, 0, 0.0, 0.0, [], warnings_cell, struct('stop_mode', stop_mode, 'n_prior', 0), 'Bisection');
         return;
     end
     if fa * fb > 0
@@ -33,7 +33,7 @@ function res = bisection(f, a, b, tol, tol_type, max_iter, stop_mode)
         target_iters = max_iter;
     end
 
-    hist = zeros(0, 5);
+    hist = zeros(0, 7);
     converged = false;
     c = 0.5 * (a + b);
     fc = f(c);
@@ -43,12 +43,17 @@ function res = bisection(f, a, b, tol, tol_type, max_iter, stop_mode)
         c = 0.5 * (a + b);
         fc = f(c);
         half_len = 0.5 * (b - a);
-        if strcmp(tol_type, 'rel') && abs(c) >= 1e-15
-            err_est = half_len / abs(c);
+        if abs(c) >= 1e-15
+            rel_val = half_len / abs(c);
+        else
+            rel_val = half_len;
+        end
+        if strcmp(tol_type, 'rel')
+            err_est = rel_val;
         else
             err_est = half_len;
         end
-        hist(end + 1, :) = [k, a, b, c, err_est];
+        hist(end + 1, :) = [k, a, b, c, fc, half_len, rel_val];
 
         if fc == 0
             err_est = 0.0;

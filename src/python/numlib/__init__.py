@@ -45,6 +45,7 @@ _ensure_windows_conda_dll_paths()
 from .core import (
     SolverResult,
     check_stopping,
+    empirical_order_sequence,
     estimate_extrema_1d,
     matrix_norm,
     relative_error,
@@ -76,6 +77,7 @@ __all__ = [
     "FunctionBundle",
     "SystemBundle",
     "check_stopping",
+    "empirical_order_sequence",
     "estimate_extrema_1d",
     "matrix_norm",
     "relative_error",
