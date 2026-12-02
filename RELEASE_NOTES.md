@@ -2,7 +2,7 @@
 
 **Suggested GitHub Tag:** `v2.0.0-alpha.1`  
 **Target Branch:** `main` (original `v1` coursework archived on branch `v1`)  
-**Scope:** **18 / 90 unified notebooks** (Chapters 00, 01, and 02), dual **Python 3.14 (`numlib`)** + **MATLAB-compatible GNU Octave (`octave_lib`)** libraries, automated tests, and cross-language parity checks.
+**Scope:** **19 / 91 unified notebooks** (Chapters 00, 01, and 02), dual **Python 3.14 (`numlib`)** + **MATLAB-compatible GNU Octave (`octave_lib`)** libraries, automated tests, and cross-language parity checks.
 
 ---
 
@@ -19,7 +19,7 @@
 
 ---
 
-## Included Notebooks (18 Released)
+## Included Notebooks (19 Released)
 
 ### Chapter 00 — Setup & Universal I/O (`notebooks/00_Setup_and_IO/`)
 
@@ -33,26 +33,27 @@
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
 | 3 | `01_00_Overview_and_Concepts.ipynb` | `[Overview]` | Error taxonomy, strict vs. wide reliable digits (*chữ số đáng tin*), truncation vs. round-off U-curve, and Chapter 01 quick reference. |
-| 4 | `01_01_Error_Propagation_Forward_and_Inverse.ipynb` | `[Core]` | Ground-up 4th-order Richardson FD total-differential forward error & Inverse Equal-Effects Principle (*Nguyên lý ảnh hưởng đều*) on **MI3041 Câu 1** circular segment ($x=1.65\text{ rad}, r=1.875\text{ m}$). |
+| 4 | `01_01_Error_Propagation_Forward_and_Inverse.ipynb` | `[Core]` | Ground-up 4th-order Richardson FD total-differential forward error & Inverse Equal-Effects / Adjusted Equal-Effects Principles on **MI3041 Câu 1** & `v1` Sphere/Cylinder/Circle examples. |
 | 5 | `01_02_Machine_Arithmetic_and_Instability.ipynb` | `[Core/Ext]` | IEEE-754 bit anatomy (`float32`/`float64`), empirical $\varepsilon_{\text{mach}}$, catastrophic cancellation ($1-\cos x$ vs. Taylor exact ref & stabilized quadratic formula), and full $n=0..21$ forward vs. backward recurrence blowup. |
 | 6 | `01_03_Norms_and_Conditioning.ipynb` | `[Core]` | Ground-up matrix norms ($L_1, L_2\text{ via Power Iter}, L_\infty, L_F$), Gauss-PP solve, Gauss-Jordan $A^{-1}$, condition number $\kappa(A)$, and Hilbert $H_n$ residual-vs-true-error trap. |
+| 7 | `01_04_How_to_Approach_Numerical_Algorithms.ipynb` | `[Core]` | Methodological capstone introducing the 9-Pillar framework, convergence order $p$ & unknown-root $\hat{p}_k$, Ostrowski efficiency $I = p^{1/m}$, stopping-rule pitfalls, and conditioning vs. backward stability. |
 
 ### Chapter 02 — 1D Root-Finding (`notebooks/02_Root_Finding_1D/` · MI3041 Ch. 2)
 
 | # | Notebook | Tag | Highlights |
 | :-: | :--- | :---: | :--- |
-| 7 | `02_00_Overview_and_Benchmark.ipynb` | `[Overview]` | Master decision tree, Pillar 9 trade-off table across all 10 solvers, and head-to-head races on $e^x - \cos(2x)=0$ (`Câu 5/10`) and $\sqrt[5]{17}$ (`Câu 4/9`). |
-| 8 | `02_01_Root_Isolation_and_Polynomial_Bounds.ipynb` | `[Core]` | Cauchy complex annulus & real bounds + recursive Rolle critical-point partitioning on **MI3041 Câu 15–19** ($x^5+x^4-12x^3+5x^2-7x+15=0$). |
-| 9 | `02_02_Bisection.ipynb` | `[Core]` | A priori $N(\varepsilon)$ & a posteriori bounds, zero-guarded relative tolerance, tangent-root & pole failure demos. |
-| 10 | `02_03_Chord_Regula_Falsi_and_Illinois.ipynb` | `[Core/Ext]` | HUST Chord (*Dây cung*) with fixed Fourier endpoint & $m_1/M_1$ bounds vs. bracketed Regula Falsi, **Illinois**, and **Ridders** curing $x^{10}-1=0$ stalling. |
-| 11 | `02_04_Secant.ipynb` | `[Core/Ext]` | True 2-moving-point Secant ($p \approx 1.618$, efficiency $I = 1.618$) with empirical order plot. |
-| 12 | `02_05_Newton_Raphson.ipynb` | `[Core]` | Fourier proof & validator, dense-grid + Golden-Section $m_1/M_2$ estimation, quadratic & residual bounds, Modified Newton ($m>1$), and safeguarded Newton-Bisection hybrid. |
-| 13 | `02_06_Fixed_Point_Iteration.ipynb` | `[Core]` | Banach contraction check $q = \max\lvert\varphi'\rvert < 1$, cobweb diagram visualizer on `Câu 13a/13d`, and diverging-rearrangement failure demo. |
-| 14 | `02_07_Aitken_and_Steffensen.ipynb` | `[Ext]` | Aitken $\Delta^2$ acceleration & Steffensen quadratic ($p=2$) derivative-free fixed-point solver. |
-| 15 | `02_08_Muller_Method.ipynb` | `[Ext]` | Complex quadratic-interpolation solver ($p \approx 1.839$) with Horner deflation + Newton polishing on `Câu 19`. |
-| 16 | `02_09_Laguerre_and_Lobachevsky.ipynb` | `[Ext]` | Cubic ($p=3$) Laguerre polynomial solver + normalized Lobachevsky / Dandelin-Graeffe root-squaring. |
-| 17 | `02_10_Bairstow_Method.ipynb` | `[Ext]` | Bairstow's real quadratic-factor extraction ($x^2+ux+v$) via double Horner + $2\times 2$ Newton recovering complex conjugate pairs purely in real arithmetic. |
-| 18 | `02_11_App_Physics_and_Finance_Roots.ipynb` | `[App]` | **MI3041 Câu 14** Archimedes floating sphere + buoyancy cross-section, Colebrook-White turbulent Moody curves, and savings annuity IRR (`Slide 05 p. 18`). |
+| 8 | `02_00_Overview_and_Benchmark.ipynb` | `[Overview]` | Master decision tree, Pillar 9 trade-off table across all 10 solvers, and head-to-head races on $e^x - \cos(2x)=0$ (`Câu 5/10`) and $\sqrt[5]{17}$ (`Câu 4/9`). |
+| 9 | `02_01_Root_Isolation_and_Polynomial_Bounds.ipynb` | `[Core]` | Cauchy complex annulus & real bounds + recursive Rolle critical-point partitioning on **MI3041 Câu 15–19** ($x^5+x^4-12x^3+5x^2-7x+15=0$). |
+| 10 | `02_02_Bisection.ipynb` | `[Core]` | A priori $N(\varepsilon)$ & a posteriori bounds, zero-guarded relative tolerance, tangent-root & pole failure demos. |
+| 11 | `02_03_Chord_Regula_Falsi_and_Illinois.ipynb` | `[Core/Ext]` | HUST Chord (*Dây cung*) with fixed Fourier endpoint & $m_1/M_1$ bounds vs. bracketed Regula Falsi, **Illinois**, and **Ridders** curing $x^{10}-1=0$ stalling. |
+| 12 | `02_04_Newton_Raphson.ipynb` | `[Core]` | Fourier proof & validator, dense-grid + Golden-Section $m_1/M_2$ estimation, quadratic & residual bounds, Modified Newton ($m>1$), and safeguarded Newton-Bisection hybrid. |
+| 13 | `02_05_Secant.ipynb` | `[Core/Ext]` | True 2-moving-point Secant ($p \approx 1.618$, efficiency $I = 1.618$) with empirical order plot. |
+| 14 | `02_06_Fixed_Point_Iteration.ipynb` | `[Core]` | Banach contraction check $q = \max\lvert\varphi'\rvert < 1$, cobweb diagram visualizer on `Câu 13a/13d`, and diverging-rearrangement failure demo. |
+| 15 | `02_07_Aitken_and_Steffensen.ipynb` | `[Ext]` | Aitken $\Delta^2$ acceleration & Steffensen quadratic ($p=2$) derivative-free fixed-point solver. |
+| 16 | `02_08_Muller_Method.ipynb` | `[Ext]` | Complex quadratic-interpolation solver ($p \approx 1.839$) with Horner deflation + Newton polishing on `Câu 19`. |
+| 17 | `02_09_Laguerre_and_Lobachevsky.ipynb` | `[Ext]` | Cubic ($p=3$) Laguerre polynomial solver + normalized Lobachevsky / Dandelin-Graeffe root-squaring. |
+| 18 | `02_10_Bairstow_Method.ipynb` | `[Ext]` | Bairstow's real quadratic-factor extraction ($x^2+ux+v$) via double Horner + $2\times 2$ Newton recovering complex conjugate pairs purely in real arithmetic. |
+| 19 | `02_11_App_Physics_and_Finance_Roots.ipynb` | `[App]` | **MI3041 Câu 14** Archimedes floating sphere + buoyancy cross-section, Colebrook-White turbulent Moody curves, and savings annuity IRR (`Slide 05 p. 18`). |
 
 ---
 
@@ -70,10 +71,10 @@
 | Gate | Command | Result |
 | :--- | :--- | :--- |
 | **Environment & Bridge Smoke** | `python scripts/setup_check.py` | **Passed** (`data-science-env` Python 3.14.10, all 12 packages OK, GNU Octave `11.3.0`, live parity OK) |
-| **MATLAB Compatibility Lint** | `python scripts/run_all_checks.py --lint-matlab` | **Passed** (`23/23` `.m` files clean) |
-| **Python & Parity Test Suite** | `python scripts/run_all_checks.py --pytest` | **Passed** (`19/19` tests passed in pytest, covering unit checks + Python ↔ Octave parity) |
+| **MATLAB Compatibility Lint** | `python scripts/run_all_checks.py --lint-matlab` | **Passed** (`30/30` `.m` files clean) |
+| **Python & Parity Test Suite** | `python scripts/run_all_checks.py --pytest` | **Passed** (`20/20` tests passed in pytest, covering unit checks + Python ↔ Octave parity) |
 | **Standalone Octave Suite** | `python scripts/run_all_checks.py --octave` | **Passed** (`ALL OCTAVE TESTS PASSED.`) |
-| **Notebook Execution & Error Scan** | `python scripts/run_all_checks.py --execute-notebooks` | **Passed** (`18/18` notebooks executed end-to-end with saved outputs and 0 error cells) |
+| **Notebook Execution & Error Scan** | `python scripts/run_all_checks.py --execute-notebooks` | **Passed** (`19/19` notebooks executed end-to-end with saved outputs and 0 error cells) |
 
 ---
 

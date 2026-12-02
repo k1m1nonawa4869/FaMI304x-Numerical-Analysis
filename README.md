@@ -2,11 +2,11 @@
 
 > **Clean, Dual-Language (Python + GNU Octave/MATLAB) Jupyter Notebook Suite** for **MI3041 (Giải tích số)** & **MI3042 (Phương pháp số)** — Hanoi University of Science and Technology (HUST), Faculty of Mathematics and Informatics (FAMI).
 >
-> **Latest Milestone:** See [`RELEASE_NOTES.md`](RELEASE_NOTES.md) for **`v2.0.0-alpha.1`** (Core Engine + Chapters 00–02: **18 / 90 notebooks released**).
+> **Latest Milestone:** See [`RELEASE_NOTES.md`](RELEASE_NOTES.md) for **`v2.0.0-alpha.1`** (Core Engine + Chapters 00–02: **19 / 91 notebooks released**).
 
 ## What's New in `v2`
 
-- **1 Chapter = 1 Folder, 1 Algorithm = 1 Unified `.ipynb` (90 notebooks)**: Every algorithm lives in its own focused notebook with top-level navigation links, rather than cramming dozens of methods into a giant file.
+- **1 Chapter = 1 Folder, 1 Algorithm = 1 Unified `.ipynb` (91 notebooks)**: Every algorithm lives in its own focused notebook with top-level navigation links, rather than cramming dozens of methods into a giant file.
 - **9-Pillar Textbook Theory + Written Proofs + Zero Black Boxes**: Every algorithm notebook includes full mathematical foundations and step-by-step **written Proofs** for all 9 Pillars, builds **100% of solvers and error estimators from the ground up** (zero `scipy.optimize`/`np.roots`/`np.linalg.inv`/`cond`), and prints complete intermediate iteration tables in both Python and GNU Octave.
 - **Unified Python (`data-science-env`) + GNU Octave (`%%octave`)**: Run both Python and MATLAB-compatible GNU Octave inside the same notebook with live cross-language parity checks (`|py - oct| < 1e-10`), backed by standalone libraries `src/python/numlib/` and `src/octave/octave_lib/*.m`.
 - **One-Line Real-Data Plug-In**: `numlib.io` and `octave_lib/io_utils/` seamlessly load European `;`/`,` CSVs (`19data.csv`), `.xlsx` files with leading hints (`data_cau11.xlsx`), multi-block Excel sheets (`data_cau23.xlsx`), fraction `.txt` matrices, and SymPy/FD function expressions.
@@ -30,12 +30,12 @@ python scripts/run_all_checks.py --all
 
 ---
 
-## Curriculum Index (90 Notebooks Across 10 Folders · 18 Complete)
+## Curriculum Index (91 Notebooks Across 10 Folders · 19 Complete)
 
 | Folder | Course | Notebooks | Status |
 | :--- | :---: | :-: | :--- |
 | [`notebooks/00_Setup_and_IO/`](notebooks/00_Setup_and_IO/) | Setup | 2 | **Complete** (`v2.0.0-alpha.1`) |
-| [`notebooks/01_Error_Analysis/`](notebooks/01_Error_Analysis/) | MI3041 Ch. 1 | 4 | **Complete** (`v2.0.0-alpha.1`) |
+| [`notebooks/01_Error_Analysis/`](notebooks/01_Error_Analysis/) | MI3041 Ch. 1 | 5 | **Complete** (`v2.0.0-alpha.1`) |
 | [`notebooks/02_Root_Finding_1D/`](notebooks/02_Root_Finding_1D/) | MI3041 Ch. 2 | 12 | **Complete** (`v2.0.0-alpha.1`) |
 | `notebooks/03_Nonlinear_Systems/` | MI3041 Ch. 3 | 6 | Upcoming (Phase 2) |
 | `notebooks/04_Linear_Systems_and_Inversion/` | MI3041 Ch. 4 | 16 | Upcoming (Phase 2) |
