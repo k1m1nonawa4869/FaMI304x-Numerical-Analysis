@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -128,39 +129,52 @@ def execute_notebooks(nb_filter: str | None = None) -> int:
         print(f"No notebooks found under notebooks/ matching filter={nb_filter!r}.")
         return 1
 
-    for nb in nb_files:
-        rel = nb.relative_to(REPO_ROOT)
-        print(f"Executing {rel} ...")
-        cmd = [
-            sys.executable,
-            "-m",
-            "jupyter",
-            "nbconvert",
-            "--to",
-            "notebook",
-            "--execute",
-            "--inplace",
-            "--ExecutePreprocessor.timeout=180",
-            str(nb),
-        ]
-        rc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=_conda_subprocess_env()).returncode
-        if rc != 0:
-            print(f"[FAIL] Execution failed for {rel}")
-            return rc
+    with tempfile.TemporaryDirectory(prefix="numlib_jupyter_", ignore_cleanup_errors=True) as jtmp:
+        jroot = Path(jtmp)
+        j_env = _conda_subprocess_env()
+        for key, sub in (
+            ("JUPYTER_DATA_DIR", "data"),
+            ("JUPYTER_RUNTIME_DIR", "runtime"),
+            ("JUPYTER_CONFIG_DIR", "config"),
+            ("IPYTHONDIR", "ipython"),
+        ):
+            sub_dir = jroot / sub
+            sub_dir.mkdir(parents=True, exist_ok=True)
+            j_env[key] = str(sub_dir)
 
-        import nbformat
+        for nb in nb_files:
+            rel = nb.relative_to(REPO_ROOT)
+            print(f"Executing {rel} ...")
+            cmd = [
+                sys.executable,
+                "-m",
+                "jupyter",
+                "nbconvert",
+                "--to",
+                "notebook",
+                "--execute",
+                "--inplace",
+                "--ExecutePreprocessor.timeout=180",
+                str(nb),
+            ]
+            rc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=j_env).returncode
+            if rc != 0:
+                print(f"[FAIL] Execution failed for {rel}")
+                return rc
 
-        nb_doc = nbformat.read(nb, as_version=4)
-        for c_idx, cell in enumerate(nb_doc.cells):
-            if cell.get("cell_type") != "code":
-                continue
-            for out in cell.get("outputs", []):
-                if out.get("output_type") == "error":
-                    print(
-                        f"[FAIL] Cell error in {rel} cell[{c_idx}]: "
-                        f"{out.get('ename')}: {out.get('evalue')}"
-                    )
-                    return 1
+            import nbformat
+
+            nb_doc = nbformat.read(nb, as_version=4)
+            for c_idx, cell in enumerate(nb_doc.cells):
+                if cell.get("cell_type") != "code":
+                    continue
+                for out in cell.get("outputs", []):
+                    if out.get("output_type") == "error":
+                        print(
+                            f"[FAIL] Cell error in {rel} cell[{c_idx}]: "
+                            f"{out.get('ename')}: {out.get('evalue')}"
+                        )
+                        return 1
     print(f"[OK] Executed {len(nb_files)} notebook(s) cleanly.")
     return 0
 
