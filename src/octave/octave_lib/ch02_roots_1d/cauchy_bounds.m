@@ -16,7 +16,7 @@ function bounds = cauchy_bounds(coeffs)
 
     bounds.pos_upper = local_pos_upper(c);
     if an > 0
-        rev_up = local_pos_upper(fliplr(c));
+        rev_up = local_pos_upper(c(end:-1:1));
         if rev_up > 0
             bounds.pos_lower = 1.0 / rev_up;
         else
@@ -30,7 +30,7 @@ function bounds = cauchy_bounds(coeffs)
     c_neg = c .* signs;
     bounds.neg_lower = -local_pos_upper(c_neg);
     if abs(c_neg(end)) > 0
-        rev_neg_up = local_pos_upper(fliplr(c_neg));
+        rev_neg_up = local_pos_upper(c_neg(end:-1:1));
         if rev_neg_up > 0
             bounds.neg_upper = -1.0 / rev_neg_up;
         else
