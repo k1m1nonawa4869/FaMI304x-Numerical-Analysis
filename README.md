@@ -2,7 +2,7 @@
 
 > **Clean, Dual-Language (Python + GNU Octave/MATLAB) Jupyter Notebook Suite** for **MI3041 (Giải tích số)** & **MI3042 (Phương pháp số)** — Hanoi University of Science and Technology (HUST), Faculty of Mathematics and Informatics (FAMI).
 >
-> **Latest Milestone:** See [`RELEASE_NOTES.md`](RELEASE_NOTES.md) for **`v2.0.0-alpha.1`** (Core Engine + Chapters 00–02: **19 / 91 notebooks released**).
+> **Latest Milestones:** See [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md) for **`v2.1.0` (Stable)** (Chapters 01–02: **17 notebooks**), building on [`docs/releases/v2.0.0.md`](docs/releases/v2.0.0.md) for **`v2.0.0` (Stable)** (Refactor + Chapter 00: **2 notebooks** · **19 / 91 total**).
 
 ## What's New in `v2`
 
@@ -34,9 +34,9 @@ python scripts/run_all_checks.py --all
 
 | Folder | Course | Notebooks | Status |
 | :--- | :---: | :-: | :--- |
-| [`notebooks/00_Setup_and_IO/`](notebooks/00_Setup_and_IO/) | Setup | 2 | **Complete** (`v2.0.0-alpha.1`) |
-| [`notebooks/01_Error_Analysis/`](notebooks/01_Error_Analysis/) | MI3041 Ch. 1 | 5 | **Complete** (`v2.0.0-alpha.1`) |
-| [`notebooks/02_Root_Finding_1D/`](notebooks/02_Root_Finding_1D/) | MI3041 Ch. 2 | 12 | **Complete** (`v2.0.0-alpha.1`) |
+| [`notebooks/00_Setup_and_IO/`](notebooks/00_Setup_and_IO/) | Setup | 2 | **Complete** ([`v2.0.0`](docs/releases/v2.0.0.md)) |
+| [`notebooks/01_Error_Analysis/`](notebooks/01_Error_Analysis/) | MI3041 Ch. 1 | 5 | **Complete** ([`v2.1.0`](docs/releases/v2.1.0.md)) |
+| [`notebooks/02_Root_Finding_1D/`](notebooks/02_Root_Finding_1D/) | MI3041 Ch. 2 | 12 | **Complete** ([`v2.1.0`](docs/releases/v2.1.0.md)) |
 | `notebooks/03_Nonlinear_Systems/` | MI3041 Ch. 3 | 6 | Upcoming (Phase 2) |
 | `notebooks/04_Linear_Systems_and_Inversion/` | MI3041 Ch. 4 | 16 | Upcoming (Phase 2) |
 | `notebooks/05_Eigenvalues_and_SVD/` | MI3041 Ch. 5 | 8 | Upcoming (Phase 3) |

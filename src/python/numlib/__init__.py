@@ -66,7 +66,7 @@ from .io import (
 from .octave_bridge import find_octave_cli, find_octave_lib, run_octave
 from . import plotting, ch01_errors, ch02_roots_1d
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = [
     "__version__",
