@@ -16,9 +16,9 @@ function print_result(res, precision)
     fprintf('Iterations : %d\n', res.iterations);
     sol = res.solution;
     if isscalar(sol)
-        fprintf('Solution   : %.*g\n', precision, sol);
+        fprintf('Solution   : %s\n', local_fmt_scalar(sol, precision));
     elseif numel(sol) <= 8
-        fprintf('Solution   : %s\n', mat2str(sol, precision));
+        fprintf('Solution   : %s\n', local_fmt_vec(sol, precision));
     else
         fprintf('Solution   : array(%dx%d)\n', size(sol, 1), size(sol, 2));
     end
@@ -34,4 +34,30 @@ function print_result(res, precision)
             fprintf('  - %s\n', res.warnings{k});
         end
     end
+end
+
+function s = local_fmt_scalar(v, precision)
+    if abs(imag(v)) < 1e-14
+        s = sprintf('%.*g', precision, real(v));
+    elseif imag(v) >= 0
+        s = sprintf('%.*g+%.*gi', precision, real(v), precision, imag(v));
+    else
+        s = sprintf('%.*g-%.*gi', precision, real(v), precision, abs(imag(v)));
+    end
+end
+
+function s = local_fmt_vec(vec, precision)
+    v = vec(:).';
+    parts = cell(1, length(v));
+    for idx = 1:length(v)
+        parts{idx} = local_fmt_scalar(v(idx), precision);
+    end
+    s = '[';
+    for idx = 1:length(parts)
+        if idx > 1
+            s = [s ', '];
+        end
+        s = [s parts{idx}];
+    end
+    s = [s ']'];
 end
